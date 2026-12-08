@@ -35,9 +35,8 @@ with a short README: what it takes in, what it gives back, and how it decides.
 ## Quick start
 
 ```bash
-git clone https://github.com/msr2604/mobile-a11y-lens && cd mobile-a11y-lens
-make setup         # a virtual environment, with mobile-journey-core from GitHub
-.venv/bin/a11y-lens list
+pip install mobile-a11y-lens
+a11y-lens list
 ```
 
 Optional: `pip install pillow` lets the colours check measure contrast and draw how the

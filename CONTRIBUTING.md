@@ -7,7 +7,7 @@ make setup        # a virtual environment with the package, mobile-journey-core 
 make check        # lint (ruff), types (mypy --strict), tests (pytest)
 ```
 
-`mobile-journey-core` is not on PyPI yet, so `make setup` installs it from GitHub. Working
+`make setup` installs `mobile-journey-core` from PyPI. Working
 on both at once? `make setup CORE=../mobile-journey-core` installs your local copy.
 
 `make check` is exactly what CI runs, on Python 3.12, 3.13 and 3.14. A change is ready
