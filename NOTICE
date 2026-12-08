@@ -1,0 +1,20 @@
+mobile-a11y-lens (the `a11y-lens` command; Python package: mobile-a11y-lens)
+Copyright 2026 Mayuresh Raut
+
+mobile-a11y-lens was created by Mayuresh Raut.
+Original source: https://github.com/msr2604/mobile-a11y-lens
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Under section 4(d) of that license, any redistribution of this work or of a work derived
+from it must carry a readable copy of the attribution notices in this NOTICE file. Please
+keep this file, and the credit above, in copies, forks and derived products.
+
+If you use mobile-a11y-lens in research or in a product, please cite it as described in
+CITATION.cff ("Cite this repository" on GitHub).
+
+It began as the accessibility part of mobile-journeys
+(https://github.com/msr2604/mobile-journeys), by the same author.
+
+App names are the trademarks of their owners. mobile-a11y-lens is not affiliated with or
+endorsed by the makers of the apps it judges.

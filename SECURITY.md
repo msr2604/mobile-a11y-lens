@@ -1,0 +1,27 @@
+# Security
+
+mobile-a11y-lens reads screenshots and saved screens on your machine. It never touches a
+phone and opens no network connection of its own. Checks that need a model send the
+screenshot and the screen's text to Claude through the Claude Code command (`claude`),
+signed in to your own Claude plan; `--no-model` sends nothing anywhere. Do not judge
+screenshots that show secrets you would not share with that service.
+
+## Reporting a problem
+
+Please report a vulnerability privately through GitHub: the repository's **Security** tab,
+then **Report a vulnerability**. Do not open a public issue for it.
+
+Useful to include: what you ran, what happened, and what should have happened. Examples of
+what counts:
+
+- a password, token or other secret ending up in the output or in a model call it should
+  not be in
+- reading or writing files outside the picture, screen or run folder it was given
+- a crafted screenshot, screen file or run folder making it run a command
+
+You will get an answer within a week. Fixes are released as soon as they are ready, and
+the reporter is credited unless they prefer not to be.
+
+## Supported versions
+
+Only the latest release is supported.
