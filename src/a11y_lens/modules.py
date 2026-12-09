@@ -109,6 +109,17 @@ def picks(text: str = "") -> list[Pick]:
     return list(chosen.values())
 
 
+def for_walk(walk: str) -> list[Pick]:
+    """Every module that judges a walk of this kind ("light", "dark", "language=fr"), opt-in
+    ones too: what a run made that way can be judged by."""
+    out = []
+    for m in ALL:
+        if walk in m.walks or any(w.endswith("=") and walk.startswith(w) and len(walk) > len(w)
+                 for w in m.walks):
+            out.append(Pick(m, walk))
+    return out
+
+
 def _everything() -> list[Pick]:
     return [Pick(m, walk) for m in ALL if not m.opt_in
             for walk in m.walks if not walk.endswith("=")]

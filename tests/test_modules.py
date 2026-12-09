@@ -26,6 +26,7 @@ from a11y_lens.module import (
     MINOR,
     PASSES,
     SERIOUS,
+    STATES_PER_KIND,
     UNKNOWN,
     Finding,
     Result,
@@ -118,15 +119,24 @@ def test_a_walk_that_never_got_to_an_end_says_nothing_about_the_app() -> None:
 
 
 
-def test_each_kind_of_screen_of_a_walk_is_handed_over_once() -> None:
+def test_each_state_of_a_kind_of_screen_is_handed_over_once() -> None:
     home = screen(el(0, "Search", resource_id="a:id/search"))
     other_home = screen(el(0, "Recherche", resource_id="a:id/search"))     # same kind
     article = screen(el(0, "Save", resource_id="a:id/save"))
     walked = Walked("a", "A", steps=(step(home), step(other_home, "Home again"),
                                      step(article, "Article"),
                                      Step(name="No picture", screen=article)))
-    assert [s.name for _, s in screens(walked)] == ["Home", "Article"]
-    assert [s.name for _, s in screens(walked, pictures=False)] == ["Home", "Article"]
+    # the same kind of screen with other words on it is judged again: what changed may fail
+    assert [s.name for _, s in screens(walked)] == ["Home", "Home again", "Article"]
+    assert [s.name for _, s in screens(walked, pictures=False)] == ["Home", "Home again",
+                                                                    "Article"]
+    assert [s.name for _, s in screens(walked, states=1)] == ["Home", "Article"]
+    same = Walked("a", "A", steps=(step(home), step(home, "Home, unchanged")))
+    assert [s.name for _, s in screens(same)] == ["Home"]       # the very same screen: once
+    many = Walked("a", "A", steps=tuple(
+        step(screen(el(0, f"Page {i}", resource_id="a:id/search")), f"Page {i}")
+        for i in range(6)))
+    assert len(screens(many)) == STATES_PER_KIND               # a long scroll: capped
     bare = Walked("a", "A", steps=(Step(name="Old", picture=lambda: PNG),))
     assert [s.name for _, s in screens(bare)] == ["Old"]     # no elements: by its name
     assert screens(bare, pictures=False) == []

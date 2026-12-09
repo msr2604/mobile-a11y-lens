@@ -163,7 +163,7 @@ def test_a_journey_every_step_of_which_is_found_can_be_done() -> None:
     assert [s.outcome for s in result.steps] == ["found", "skipped", "found"]
     assert len(seen) == 2                                # the scroll cost no call
     assert result.cost_usd == 0.02
-    assert "1 other controls on the way have no name" in result.summary
+    assert "1 other control on the way has no name" in result.summary
 
 
 
@@ -311,7 +311,7 @@ def test_web_content_is_not_judged_and_the_result_says_so() -> None:
     reader = modules.find("reader")
     assert reader.judge_shot is not None
     shot = reader.judge_shot(Tools(None), Shot(PNG, page, "Article"))
-    assert "2 items are web content and were not judged" in shot.summary
+    assert "2 items in web content not judged" in shot.summary
 
 
 
@@ -346,7 +346,7 @@ def test_a_tap_on_a_point_with_no_element_is_said_not_checked() -> None:
         StepView(HOME, "tap", target=-1, name="Home", leads_to="Saved list")])
     assert replay.verdict == "can be done"
     assert [s.outcome for s in replay.steps] == ["found", "not checked"]
-    assert "1 steps were not checked" in replay.summary
+    assert "1 step not checked" in replay.summary
 
 
 

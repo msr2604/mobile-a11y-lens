@@ -18,9 +18,11 @@ controls that say they cannot take focus. It presses no key: the order focus mov
 whether focus can be seen, and whether it gets trapped are not looked at. "Can take focus"
 is the control's own word, and on a screen drawn by a toolkit of its own (Flutter) that
 word is about the screen reader's focus, so a clean result there says little about a
-keyboard. A switch (Android's Switch Access) works through the same actions a screen
-reader uses, not through key focus: this check says nothing about it. A tap on a point
-with no element under it cannot be checked, and the result says so.
+keyboard. On iOS too the word comes from the accessibility tree (what VoiceOver can
+reach), not from Full Keyboard Access. A switch (Android's Switch Access) works through
+the same actions a screen reader uses, not through key focus: this check says nothing
+about it. A tap on a point with no element under it cannot be checked, and the result
+says so.
 
 All of this is code, with no model.
 """
@@ -29,6 +31,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from journey_core.screen import Element, Observation
+
+from a11y_lens.module import plural
 
 CAN, HARD, BLOCKED, UNKNOWN = "can be done", "hard", "blocked", "not checked"
 OK, UNREACHABLE, GESTURE, HELD, SKIPPED = "ok", "unreachable", "gesture", "held", "skipped"
@@ -92,7 +96,7 @@ def check(steps: list[Step]) -> KeysResult:
         return KeysResult(HARD, f"{len(gestures)} of {len(judged)} steps need a gesture, "
                           f"first at step {first.number}: {first.why}{left}", results)
     # a tap that could not be checked leaves it open whether the journey can be done
-    return KeysResult(HARD if points else CAN, f"all {len(judged)} controls this journey "
+    return KeysResult(HARD if points else CAN, f"all {plural(len(judged), 'control')} this journey "
                       f"uses say they can take focus{left}", results)
 
 

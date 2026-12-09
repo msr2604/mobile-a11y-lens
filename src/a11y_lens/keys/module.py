@@ -29,6 +29,7 @@ from a11y_lens.module import (
     Tools,
     Walked,
     not_checked,
+    plural,
     unfinished,
 )
 
@@ -68,7 +69,9 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
                         f"“{name}” does not say it can take focus, so a keyboard cannot "
                         "get to it") for name in names]
     return Result(FAILS if findings else PASSES,
-                  f"{len(names)} controls on this screen do not say they can take focus"
+                  f"{plural(len(names), 'control')} on this screen "
+                  + ("does not say it" if len(names) == 1 else "do not say they")
+                  + " can take focus"
                   if names else "every named control on this screen says it can take focus",
                   tuple(findings))
 

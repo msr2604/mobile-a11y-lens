@@ -21,7 +21,7 @@ What this does not do, on purpose:
   checks compare with) is not looked for, so those checks judge without it and say so.
 
 Takes in:   a run folder and a journey id
-Gives back: a `Walked`, the journeys a run walked, the platform it was walked on
+Gives back: a `Walked`, the journeys a run walked, the platform and the kind of walk
 Depends on: a11y_lens.module; journey_core.record, .workspace, .screen, .errors
 """
 
@@ -55,6 +55,14 @@ def journey_ids(run: RunSpace) -> list[str]:
 def platform_of(run: RunSpace) -> str:
     """The platform the run was walked on, as the run recorded it ("" when it did not)."""
     return str(_json(run.meta).get("platform", ""))
+
+
+def walk_of(run: RunSpace) -> str:
+    """The kind of walk the run is, as it recorded it: "dark", "large-text", "motion",
+    "by-ear", "language=fr". An ordinary walk records none: it is the light one."""
+    extra = _json(run.meta).get("extra")
+    kind = extra.get("walk") if isinstance(extra, dict) else None
+    return kind if isinstance(kind, str) and kind else LIGHT
 
 
 def ended_of(run: RunSpace, journey_id: str) -> dict[str, Any] | None:

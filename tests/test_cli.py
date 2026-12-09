@@ -97,8 +97,7 @@ def test_no_model_asks_no_model_and_says_which_checks_needed_one(
     verdicts = {k: r["verdict"] for k, r in out["results"].items()}
     assert verdicts["keys"] == "passes"
     assert verdicts["reader"] != "not checked"     # its audit of one screen is code
-    assert {k for k, v in verdicts.items() if v == "not checked"} == {
-        "colours", "layout", "words"}
+    assert {k for k, v in verdicts.items() if v == "not checked"} == {"colours", "words"}
     assert out["results"]["words"]["summary"] == NO_MODEL
 
 
@@ -114,7 +113,10 @@ def test_a_check_that_needs_a_model_gets_claude_with_the_model_and_effort_asked_
 
 
 def test_a_screenshot_is_judged_by_the_checks_that_judge_screenshots() -> None:
-    assert [p.key for p in shot_picks("")] == ["reader", "keys", "colours", "layout", "words"]
+    # layout judges a screenshot taken with the text at its largest: only when named
+    assert [p.key for p in shot_picks("")] == ["reader", "keys", "colours", "words"]
+    assert [p.key for p in shot_picks("", "fr")][-1] == "localization:fr"
+    assert [p.key for p in shot_picks("layout")] == ["layout"]
     assert [p.key for p in shot_picks("localization,keys", "fr")] == ["localization:fr", "keys"]
 
 
@@ -154,7 +156,7 @@ def test_a_walked_journey_is_judged_from_its_run_folder(
                                   "--check", "keys,colours", "--no-model"])
     assert code == OK
     assert out["input"] == {"kind": "walk", "run": str(run.root), "journey": "search",
-                            "platform": "ios"}
+                            "walk": "light", "platform": "ios"}
     assert out["results"]["keys"]["verdict"] == "passes"
     assert out["results"]["colours"]["verdict"] == "not checked"
 

@@ -23,6 +23,7 @@ from a11y_lens.module import (
     Tools,
     Walked,
     not_checked,
+    plural,
     screens,
     unfinished,
     verdict_of,
@@ -42,7 +43,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     early = unfinished(walked)
     if early is not None:
         return early
-    watched = sum(1 for _, step in screens(walked, pictures=False) if KEY in step.probed)
+    watched = sum(1 for _, step in screens(walked, pictures=False, states=1) if KEY in step.probed)
     seen: dict[tuple[str, str], Finding] = {}
     for step in walked.steps:
         # content that will not stop moving is the serious one; a message that went away
@@ -53,9 +54,9 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     findings = list(seen.values())
     if watched:
         return Result(verdict_of(findings),
-                      (f"{len(findings)} findings; " if findings
+                      (f"{plural(len(findings), 'finding')}; " if findings
                        else "nothing moved by itself; ")
-                      + f"{watched} screens were watched for movement",
+                      + f"{plural(watched, 'screen')} watched for movement",
                       tuple(findings), {"watched": watched})
     return not_checked("no screen of this walk was watched for movement: this module judges "
                        "its own walk (`motion`), where each new screen is watched")

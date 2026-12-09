@@ -31,6 +31,8 @@ VERSION = "words-2"
 PASSES, CHECK, FAILS = "passes", "check", "fails"
 KIND = ("jargon", "unclear_action", "unclear_input_error", "unclear_error", "two_names",
         "abbreviation", "long_sentence", "other")
+# the most text sent in one question: a long journey is asked about in parts
+PART_CHARS = 40_000
 # each text field a model gives, and its limit
 FIELDS = {"screen": 100, "words": 200, "why": 240, "plainer": 200}
 
@@ -121,13 +123,35 @@ def review(llm: LLM, screens: list[tuple[str, list[str]]]) -> WordsReview:
             blocks.append(f"== {name or 'a screen'} ==\n" + "\n".join(f"- {t}" for t in fresh))
     if not blocks:
         return WordsReview(PASSES, "there are no words on these screens to review")
-    reply = ask_with_retry(llm, Request(
-        system=SYSTEM, schema=SCHEMA,
-        prompt="The texts on the app's screens:\n\n" + "\n\n".join(blocks)
-               + "\n\nWhich of the app's own words would trip someone up?"))
-    seen = [Seen(**said) for raw in reply.data.get("findings", [])
-            if (said := parse_seen(raw, KIND, FIELDS, needs="words"))]
-    summary = " ".join(str(reply.data.get("summary", "")).split())[:300]
+    seen: list[Seen] = []
+    summaries: list[str] = []
+    cost = 0.0
+    for part in _parts(blocks):
+        reply = ask_with_retry(llm, Request(
+            system=SYSTEM, schema=SCHEMA,
+            prompt="The texts on the app's screens:\n\n" + "\n\n".join(part)
+                   + "\n\nWhich of the app's own words would trip someone up?"))
+        seen += [Seen(**said) for raw in reply.data.get("findings", [])
+                 if (said := parse_seen(raw, KIND, FIELDS, needs="words"))]
+        summaries.append(" ".join(str(reply.data.get("summary", "")).split()))
+        cost += reply.cost_usd
+    summary = " ".join(s for s in summaries if s)[:300]
     verdict = FAILS if any(s.severity == "serious" for s in seen) else CHECK if seen else PASSES
-    return WordsReview(verdict=verdict, summary=summary, seen=seen,
-                       cost_usd=reply.cost_usd)
+    return WordsReview(verdict=verdict, summary=summary, seen=seen, cost_usd=cost)
+
+
+def _parts(blocks: list[str], limit: int = 0) -> list[list[str]]:
+    """The screens' blocks in groups of at most `limit` characters each (a block longer
+    than that is cut), so a long journey is read in several questions, never one too long
+    for the model."""
+    limit = limit or PART_CHARS
+    parts: list[list[str]] = [[]]
+    size = 0
+    for whole in blocks:
+        block = whole[:limit]
+        if parts[-1] and size + len(block) > limit:
+            parts.append([])
+            size = 0
+        parts[-1].append(block)
+        size += len(block) + 2
+    return parts

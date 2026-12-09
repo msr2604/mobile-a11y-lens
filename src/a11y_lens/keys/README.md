@@ -30,7 +30,8 @@ It reads what each screen says about itself. It does not press keys on a phone: 
 through a screen with Tab moves the page, which a walk that has to go on cannot afford. So
 focus order, whether focus can be seen, and focus traps are not looked at. On Flutter
 "can take focus" is about the screen reader's focus, so a clean result there says little
-about a keyboard. Android's Switch Access works through the screen reader's actions, not
+about a keyboard. On iOS the flag comes from the accessibility tree, which says what
+VoiceOver can reach, not what Full Keyboard Access can: read a clean result the same way. Android's Switch Access works through the screen reader's actions, not
 key focus: this says nothing about it.
 
 ## Inside

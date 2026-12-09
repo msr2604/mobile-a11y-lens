@@ -56,6 +56,11 @@ nothing, or an unsure one, is "not checked", as are web content, a tap on a poin
 element and a control after the first 120 stops. Not findings: a nameless switch in a
 named row, a row cut off by its list, a map pin's size.
 
+A control with no name fails wherever it is, on one screenshot or on any screen of a
+walk (WCAG 4.1.2), as "serious". When the journey itself needed it, the walk is blocked
+there too, and that step is "blocks". A tap target smaller than the platforms advise,
+but within the rule, is a hint: it is listed, never counted against the screen.
+
 In the `by-ear` walk the agent hears a screen in parts of at most 120 items (to keep each
 move cheap). It asks for the next part by answering "wait" with the text "more" (or "from
 N" for item N, "start" for the top), as a person swipes on; nothing on the phone is
@@ -69,7 +74,8 @@ Measured on 20 native screens of Wikipedia for Android (TalkBack 17, API 37 emul
 November 2026): TalkBack stepped through each screen with real swipes and its speech was
 logged; the simulation read the same screen's tree. Of TalkBack's 250 stops the
 simulation has 249, 97% under the same name, in the same order, with no stop TalkBack
-does not make. A test holds it to them (`tests/data/talkback`). It says nothing of
+does not make. The recordings are in [`tests/data/talkback`](https://github.com/msr2604/mobile-a11y-lens/tree/main/tests/data/talkback) and
+[a test](https://github.com/msr2604/mobile-a11y-lens/blob/main/tests/test_talkback.py) holds the simulation to them. It says nothing of
 Flutter or Compose-heavy screens.
 
 What it follows, as TalkBack does: text inside a control is read with it, never as a stop

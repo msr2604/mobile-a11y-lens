@@ -24,6 +24,7 @@ from a11y_lens.module import (
     HINT,
     MINOR,
     PASSES,
+    SERIOUS,
     Finding,
     Module,
     Result,
@@ -31,9 +32,12 @@ from a11y_lens.module import (
     Tools,
     Walked,
     not_checked,
+    plural,
     stuck,
     unfinished,
 )
+from a11y_lens.screenreader.audit import BLOCKS as AUDIT_BLOCKS
+from a11y_lens.screenreader.audit import Finding as Problem
 from a11y_lens.screenreader.audit import audit
 from a11y_lens.screenreader.view import ByEar
 from a11y_lens.screenreader.walk import (
@@ -53,6 +57,22 @@ NO_SCREENS = ("the walk did not save its screens, so nothing can be read out: wa
 VERDICT = {CAN: PASSES, HARD: CHECK, BLOCKED: FAILS}
 SEVERITY = {"unlabeled": BLOCKS, "lost": BLOCKS, "misled": MINOR}
 HINTS = ("tight_target",)        # smaller than the platforms advise, but within the rule
+
+
+def severity_of(found: Problem) -> str:
+    """How much a screen's own problem (`audit`) matters, the same in a walk as on one
+    screenshot: a control with no name fails (WCAG 4.1.2) wherever it is; one the journey
+    itself needed is more than that, and the walk says so as "unlabeled" or "lost"."""
+    if found.severity == AUDIT_BLOCKS:
+        return SERIOUS
+    return HINT if found.kind in HINTS else MINOR
+
+
+def problems(findings: list[Finding]) -> str:
+    """ "2 problems and 1 hint": findings counted the way the verdict counts them."""
+    hints = sum(f.severity == HINT for f in findings)
+    out = plural(len(findings) - hints, "problem")
+    return out + (f" and {plural(hints, 'hint')}" if hints else "")
 EMBEDDED = "web content"
 # The ways a walk by ear can end that say the way was not found by ear: no progress, or
 # the feature was not found ("" is a walk from before the reason was kept). Any other
@@ -88,9 +108,10 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         for f in r.findings:
             if (r.screen, f.kind, f.index) not in seen:
                 seen.add((r.screen, f.kind, f.index))
-                findings.append(Finding(f.kind, HINT if f.kind in HINTS else MINOR,
-                                        r.screen, f.detail))
+                findings.append(Finding(f.kind, severity_of(f), r.screen, f.detail))
     verdict = VERDICT[replay.verdict]
+    if any(f.severity in (BLOCKS, SERIOUS) for f in findings):
+        verdict = FAILS              # a control with no name fails, even off the route
     unsure = any(r.outcome == UNSURE for r in replay.steps)
     if verdict == PASSES and (unsure or any(f.severity != HINT for f in findings)):
         verdict = CHECK              # it can be done, and there is something to fix or to check
@@ -108,12 +129,10 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
         return not_checked("a picture alone does not say what a screen reader would read: "
                            "give the screen's elements too")
     report = audit(shot.screen, platform=tools.platform)
-    findings = [Finding(f.kind, BLOCKS if f.severity == "blocks" else
-                        HINT if f.kind in HINTS else MINOR, shot.name, f.detail)
-                for f in report.findings]
-    summary = (f"a simulated screen reader stops on {len(report.stops)} items; "
-               f"{len(findings)} problems"
-               + (f"; {len(report.embedded)} items are {EMBEDDED} and were not judged"
+    findings = [Finding(f.kind, severity_of(f), shot.name, f.detail) for f in report.findings]
+    summary = (f"a simulated screen reader stops on {plural(len(report.stops), 'item')}; "
+               + problems(findings)
+               + (f"; {plural(len(report.embedded), 'item')} in {EMBEDDED} not judged"
                   if report.embedded else ""))
     cost = 0.0
     want = shot.options.get("want", "")
@@ -127,7 +146,7 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
                                     + (f": {pick.trouble}" if pick.trouble else "")))
         summary += f". By ear, to get to “{want}”: " + (f"“{pick.heard}”" if pick.heard
                                                        else "nothing fits")
-    verdict = FAILS if any(f.severity == BLOCKS for f in findings) else (
+    verdict = FAILS if any(f.severity in (BLOCKS, SERIOUS) for f in findings) else (
         CHECK if any(f.severity != HINT for f in findings) else PASSES)
     return Result(verdict, summary, tuple(findings),
                   {"stops": [s.text for s in report.stops]}, cost)

@@ -23,6 +23,7 @@ from a11y_lens.module import (
     Walked,
     cut_short,
     not_checked,
+    plural,
     screens,
     stuck,
     unfinished,
@@ -82,8 +83,8 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         return not_checked("no screenshots to review"
                            + (f"; {skipped} could not be reviewed" if skipped else ""))
     failing = len({f.where for f in findings if f.severity == SERIOUS})
-    summary = (f"{failing} of {reviewed} screens fail with the largest text" if failing
-               else f"{reviewed} screens reviewed with the largest text, none fail")
+    summary = (f"{failing} of {plural(reviewed, 'screen')} fail with the largest text" if failing
+               else f"{plural(reviewed, 'screen')} reviewed with the largest text, none fail")
     if halted is not None:
         summary += "; and the walk could not be finished this way"
     return Result(verdict_of(findings), summary

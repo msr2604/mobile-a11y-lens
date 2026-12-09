@@ -28,7 +28,9 @@ pictures and the data saved with them. Free and open source, made by Mayuresh Ra
 | `words` | people with cognitive or learning disabilities, and second-language readers | Are the app's own words plain and clear? | yes |
 | `localization` (opt-in) | people who use the app in another language | Is everything translated, does it fit, are dates and numbers written the local way? | yes |
 
-Each finding is filed under the WCAG 2.2 rule it bears on. Every check has its own folder
+Each finding is filed under the WCAG 2.2 rule it bears on, when there is one: some are not
+about a rule at all (jargon in `words`, a missed translation in `localization`) and are
+filed under none. Every check has its own folder
 under [`src/a11y_lens/`](https://github.com/msr2604/mobile-a11y-lens/tree/main/src/a11y_lens)
 with a short README: what it takes in, what it gives back, and how it decides.
 
@@ -51,12 +53,16 @@ Then:
 a11y-lens shot home.png --screen home.json
 a11y-lens shot home.png --check colours,words
 
+# a screenshot taken with the phone's text at its largest, or the app in French
+a11y-lens shot big.png --check layout
+a11y-lens shot accueil.png --language fr
+
 # no model at all: only what code can tell; the rest says "not checked"
 a11y-lens shot home.png --screen home.json --no-model
 
-# one journey from a walk's run folder
+# one journey from a walk's run folder: the checks for that kind of walk run
 a11y-lens walk runs/20261208-0901 --journey search
-a11y-lens walk walks/large-text/runs/20261208-1010 --journey search --check layout
+a11y-lens walk walks/large-text/runs/20261208-1010 --journey search
 ```
 
 A short table comes back:
@@ -65,12 +71,13 @@ A short table comes back:
 a11y-lens: home.png (android)
 
 CHECK    VERDICT      SUMMARY
-reader   fails        a simulated screen reader stops on 3 items; 1 problems
-keys     fails        1 controls on this screen do not say they can take focus
+reader   fails        a simulated screen reader stops on 3 items; 1 problem and 1 hint
+keys     fails        1 control on this screen does not say it can take focus
 colours  passes       ...
 
 reader:
-  blocks   unlabeled_image: home: a button with no name: a simulated screen reader says only "unlabeled, button"
+  serious  unlabeled_image: home: a button with no name: a simulated screen reader says only "unlabeled, button"
+  hint     tight_target: home: the button "Menu" is 40 by 40 points; the platforms advise 48
 keys:
   blocks   unreachable: home: “Settings” does not say it can take focus, so a keyboard cannot get to it
 
@@ -79,7 +86,16 @@ keys:
 
 The exit code is 0 when nothing fails and 1 when something does, so it drops into CI.
 `--strict` also fails on "check" (a place someone should look). 2 means the input was
-wrong, with the reason on stderr.
+wrong, with the reason on stderr. 3 means nothing failed, but the model could not answer
+for some check (not signed in, a plan limit, a time-out): that check says "not checked",
+and every other result is printed as usual.
+
+A "hint" is a place to look that nothing is counted against: it never makes a check fail
+or ask for a look, and summaries count it apart from problems.
+
+With no `--check`, `shot` runs the checks for an ordinary screenshot: `reader`, `keys`,
+`colours` and `words`. `layout` runs only when named, since it judges a screenshot taken
+with the phone's text at its largest; `--language` adds `localization`.
 
 ## The input
 
@@ -93,6 +109,14 @@ Two kinds, and every check takes one or both:
 Other options: `--check` (comma-separated; `colours:dark` and `localization:fr` name the
 walk a check judges), `--platform android|ios`, `--want TEXT` (the screen reader looks for
 it by ear), `--language fr`, `--model`, `--effort`, `--json`.
+
+`walk` judges a run as the kind of walk it is, which its `run.json` records (`"extra":
+{"walk": "dark"}`; a run that records none is the ordinary light walk). With no `--check`,
+or with `all`, the checks for that kind of walk run: `colours:dark` on a dark-mode walk,
+`layout` on a largest-text walk. A check named for another kind of walk says "not
+checked" and which run folder it needs, rather than judge light screens as if they were
+dark ones. `motion` and `by-ear` need runs that mobile-journeys walked that way: this tool
+reads walks, it never walks an app itself.
 
 What `walk` does not do: it reads each step as the walk saw it. Pictures captured along
 the route in another way (dark mode, larger text, another language) are not read, so point
@@ -179,6 +203,20 @@ A walked journey goes the same way: `a11y_lens.reading.read_walked(RunSpace(fold
 "search")` gives the `Walked`, and `find("keys").judge(Tools(), walked)` judges it. Each
 check is also usable piece by piece (`a11y_lens.colors.measure`,
 `a11y_lens.screenreader.announce`...): see the folder READMEs.
+
+## Choices worth knowing
+
+- **Large text** counts as 18 dp and up, as Android's own tools have it. Read strictly,
+  WCAG's 18 pt is 24 dp, so text between 18 and 24 dp is held here to 3 to 1 where a
+  strict reading asks 4.5 to 1 ([colors/contrast.py](https://github.com/msr2604/mobile-a11y-lens/blob/main/src/a11y_lens/colors/contrast.py)).
+- **The colour-vision pictures** are worked out from the colours as the screenshot stores
+  them, not in linear light. That is enough to ask "can these still be told apart", not to
+  match what one person sees.
+- **"Can take focus"** in `keys` is each element's own flag. On Android views it means
+  keyboard focus; on Flutter and on iOS it says what the screen reader can reach, so a
+  clean result there says less about a keyboard.
+- **`motion` and `by-ear`** judge what a walk made by mobile-journeys recorded (a probe
+  on each screen, a walk by ear). This tool reads walks; it does not walk an app itself.
 
 ## Similar tools
 

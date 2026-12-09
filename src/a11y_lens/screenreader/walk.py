@@ -37,6 +37,7 @@ from journey_core.llm import LLM, Request, ask_with_retry
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Observation
 
+from a11y_lens.module import plural
 from a11y_lens.screenreader.announce import Announcement, announce, row_of, stop_for
 from a11y_lens.screenreader.audit import BLOCKS, Finding, audit
 
@@ -214,7 +215,7 @@ def _alone(stop: Announcement, stops: list[Announcement]) -> bool:
 def _verdict(results: list[StepResult]) -> tuple[str, str]:
     judged = [r for r in results if r.outcome not in (SKIPPED, UNSURE)]
     unsure = [r for r in results if r.outcome == UNSURE]
-    left = (f"; {len(unsure)} steps were not checked (step {unsure[0].number}: "
+    left = (f"; {plural(len(unsure), 'step')} not checked (step {unsure[0].number}: "
             f"{unsure[0].why})") if unsure else ""
     if not judged:
         return UNKNOWN, ("no step of this journey used a control that could be checked"
@@ -229,9 +230,12 @@ def _verdict(results: list[StepResult]) -> tuple[str, str]:
                          f"{first.why}{left}")
     if misled:
         first = misled[0]
-        return HARD, (f"{len(misled)} of {len(judged)} steps point the wrong way by ear, "
+        return HARD, (f"{len(misled)} of {plural(len(judged), 'step')} point the wrong way by ear, "
                       f"first at step {first.number}: wanted \"{first.wanted}\", "
                       f"heard \"{first.picked}\" as the way{left}")
-    extra = f"; {len(blocking)} other controls on the way have no name" if blocking else ""
-    return CAN, (f"all {len(judged)} steps " + ("that were checked " if unsure else "")
-                 + f"can be found by ear{extra}{left}")
+    extra = (f"; {plural(len(blocking), 'other control')} on the way "
+             + ("has" if len(blocking) == 1 else "have") + " no name") if blocking else ""
+    every = "the one step" if len(judged) == 1 else f"all {len(judged)} steps"
+    if unsure:
+        every += " that was checked" if len(judged) == 1 else " that were checked"
+    return CAN, f"{every} can be found by ear{extra}{left}"

@@ -34,7 +34,7 @@ from typing import Any
 
 from journey_core.llm import LLM
 from journey_core.platform import ANDROID, PlatformProfile
-from journey_core.screen import Observation, kind_of
+from journey_core.screen import Observation, kind_of, signature
 
 # Every module answers with one of these, so results can be shown and counted alike.
 PASSES, CHECK, FAILS, UNKNOWN = "passes", "check", "fails", "not checked"
@@ -157,19 +157,41 @@ class Walked:
                 and self.stopped_by not in ("interrupted", "out_of_moves"))
 
 
-def screens(walked: Walked, pictures: bool = True) -> list[tuple[str, Step]]:
-    """Each kind of screen a walk showed, once: (a key for that kind, the first step that
-    showed it). With `pictures`, only steps that have a screenshot."""
+STATES_PER_KIND = 3             # a kind of screen is judged in at most this many states
+
+
+def screens(walked: Walked, pictures: bool = True,
+            states: int = STATES_PER_KIND) -> list[tuple[str, Step]]:
+    """Each screen a walk showed worth judging: (a key for it, the first step that showed
+    it). With `pictures`, only steps that have a screenshot.
+
+    A kind of screen (`kind_of`, which ignores words) is taken in up to `states` states:
+    the same screen with other things on it (a sign-in screen, then the same screen with
+    an error message under a field) is judged again, since what was added may be what
+    fails. The cap keeps a long scroll through one article from being judged screen by
+    screen. `states=1` gives each kind of screen once."""
     out: list[tuple[str, Step]] = []
     seen: set[str] = set()
+    per_kind: dict[str, int] = {}
     for step in walked.steps:
         if (step.picture is None) if pictures else (step.screen is None):
             continue
-        key = kind_of(step.screen.elements) if step.screen is not None else f"name:{step.name}"
-        if key not in seen:
-            seen.add(key)
-            out.append((key, step))
+        if step.screen is None:
+            kind, key = f"name:{step.name}", f"name:{step.name}"
+        else:
+            kind = kind_of(step.screen.elements)
+            key = f"{kind}:{signature(step.screen.elements)}" if states > 1 else kind
+        if key in seen or per_kind.get(kind, 0) >= states:
+            continue
+        seen.add(key)
+        per_kind[kind] = per_kind.get(kind, 0) + 1
+        out.append((key, step))
     return out
+
+
+def plural(n: int, word: str, many: str = "") -> str:
+    """ "1 screen", "2 screens": a count with its word."""
+    return f"{n} {word if n == 1 else many or word + 's'}"
 
 
 def unfinished(walked: Walked) -> Result | None:

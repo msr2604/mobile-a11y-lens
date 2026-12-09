@@ -1,5 +1,5 @@
 PY ?= .venv/bin/python
-# mobile-journey-core is not on PyPI yet. Working on both? make setup CORE=../mobile-journey-core
+# Working on mobile-journey-core too? make setup CORE=../mobile-journey-core
 CORE ?= mobile-journey-core
 
 .PHONY: setup check lint types test

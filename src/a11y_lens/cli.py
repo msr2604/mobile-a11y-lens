@@ -16,7 +16,13 @@ Each entry in `results` is a check's `Result.to_dict()` with the check's name be
 the way journey files its results. Without `--json`, a short table for people.
 
 The exit code: 0 when no check fails, 1 when one does (with `--strict`, also when one asks
-for a look), 2 when the input was wrong.
+for a look), 2 when the input was wrong, 3 when no check fails but the model could not
+answer for one (not signed in, a plan limit, a time-out): those checks say "not checked",
+and the results of the others are printed all the same.
+
+`walk` judges a run as the kind of walk it is (its `run.json` says: light, dark,
+large-text, language=fr...). With no `--check`, or with `all`, the checks for that kind of
+walk run; a check named for another kind says "not checked" and which run it needs.
 
 The model is Claude, through the Claude Code CLI and its login (`claude`), never an API
 key. `--no-model` asks no model: each check does what code alone can, and a check that
@@ -33,24 +39,28 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
-from journey_core.errors import ConfigError, JourneyError, LLMError
+from journey_core.errors import ConfigError, JourneyError, LLMError, PlanLimitError
 from journey_core.llm import LLM, ClaudeCodeLLM, Reply, Request
 from journey_core.platform import profile_for
 from journey_core.screen import Observation, screen_from_dict
 from journey_core.workspace import RunSpace
 
 from a11y_lens import __version__
-from a11y_lens.module import CHECK, FAILS, Result, Shot, Tools, Walked, not_checked
-from a11y_lens.modules import ALL, Pick, picks
-from a11y_lens.reading import ENDS, platform_of, read_walked
+from a11y_lens.module import CHECK, FAILS, LIGHT, Result, Shot, Tools, Walked, not_checked
+from a11y_lens.modules import ALL, Pick, for_walk, pick, picks
+from a11y_lens.reading import ENDS, platform_of, read_walked, walk_of
 
 MODEL, EFFORT = "claude-opus-5-5", "medium"
 IMAGE_SIDE = 1200                # the model's copy of a screenshot: longest side, in pixels
-OK, FAILED, BAD_INPUT = 0, 1, 2
+OK, FAILED, BAD_INPUT, NO_ANSWER = 0, 1, 2, 3
 NO_MODEL = "needs a model, and --no-model was given"
+PLAN_LIMIT = "not run: the Claude plan's usage limit was reached; run it again later"
+WALKS = {LIGHT: "light", "dark": "dark mode", "large-text": "largest text",
+         "motion": "motion", "by-ear": "by-ear"}
 
 MakeLLM = Callable[[str, str], LLM]
 
@@ -70,6 +80,30 @@ class Refuse:
 def claude_code(model: str, effort: str) -> LLM:
     """The model through the Claude Code CLI, signed in to a Claude plan."""
     return ClaudeCodeLLM(model, effort, image_max_side=IMAGE_SIDE)
+
+
+class Runner:
+    """Runs one check at a time, and keeps what the model's failures mean for the rest:
+    a check the model could not answer for says "not checked" and the others go on; after
+    a plan limit, no other check that needs the model is started."""
+
+    def __init__(self) -> None:
+        self.model_failed = False
+        self.limit = ""
+
+    def run(self, p: Pick, judge: Callable[[], Result]) -> Result:
+        if self.limit and p.module.uses_model:
+            return not_checked(PLAN_LIMIT)
+        try:
+            return judge()
+        except NoModel:
+            return not_checked(NO_MODEL)
+        except PlanLimitError as err:
+            self.model_failed, self.limit = True, str(err)
+            return not_checked(f"the Claude plan's usage limit was reached: {err}")
+        except LLMError as err:
+            self.model_failed = True
+            return not_checked(f"the model could not answer: {err}")
 
 
 def main(argv: Sequence[str] | None = None, make_llm: MakeLLM = claude_code) -> int:
@@ -141,6 +175,8 @@ def _list(args: argparse.Namespace) -> int:
     print(_table(rows))
     print("\nPick with --check, comma-separated. A walk other than the light one goes after "
           "a colon: colours:dark, localization:fr.")
+    print("motion and by-ear judge walks that mobile-journeys made that way (a probe on "
+          "each screen, a walk by ear): this tool reads walks, it does not make them.")
     return OK
 
 
@@ -156,25 +192,37 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM) -> int:
     chosen = shot_picks(args.check, args.language)
     if args.want and args.no_model:
         raise ConfigError("--want asks the model to listen, and --no-model was given")
+    keys = {p.module.key for p in chosen}
+    for flag, value, used_by in (("--want", args.want, "reader"),
+                                 ("--language", args.language, "localization")):
+        if value and used_by not in keys:
+            print(f"a11y-lens: {flag} is used only by {used_by}, which is not among the "
+                  f"checks: add --check {used_by}", file=sys.stderr)
     tools = _tools(args, make_llm, chosen, extra_model=bool(args.want))
     png = args.picture.read_bytes()
+    runner = Runner()
     results: dict[str, tuple[Pick, Result]] = {}
     for p in chosen:
         options = {**p.options, **({"want": args.want} if args.want else {}),
                    **({"language": args.language} if args.language else {})}
         shot = Shot(png=png, screen=screen, name=args.picture.stem, options=options)
-        results[p.key] = (p, _one_shot(p, tools, shot))
+        results[p.key] = (p, runner.run(p, partial(_one_shot, p, tools, shot)))
     about = {"kind": "shot", "picture": str(args.picture),
              "screen": str(args.screen) if args.screen else None,
              "platform": tools.platform.name}
-    return _report(args, about, results)
+    return _report(args, about, results, runner)
 
 
 def shot_picks(text: str, language: str = "") -> list[Pick]:
-    """The checks to run on a screenshot: those named, or every check that judges
-    screenshots and is not opt-in. "localization" with `language` is that language's."""
+    """The checks to run on a screenshot: those named, or every check that judges an
+    ordinary screenshot (not opt-in, and made for the light walk: the layout check judges
+    a screenshot taken with the text at its largest, so it runs only when named), with
+    localization too when `language` is given. "localization" with `language` is that
+    language's."""
     if not text.strip():
-        return [Pick(m, m.walk) for m in ALL if m.judge_shot is not None and not m.opt_in]
+        chosen = [Pick(m, m.walk) for m in ALL
+                  if m.judge_shot is not None and not m.opt_in and m.walk == LIGHT]
+        return chosen + ([pick("localization:" + language)] if language else [])
     if language:
         text = ",".join("localization:" + language if n.strip() == "localization" else n
                         for n in text.split(","))
@@ -184,10 +232,7 @@ def shot_picks(text: str, language: str = "") -> list[Pick]:
 def _one_shot(p: Pick, tools: Tools, shot: Shot) -> Result:
     if p.module.judge_shot is None:
         return not_checked(f"{p.module.key} judges walked journeys, not single screenshots")
-    try:
-        return p.module.judge_shot(tools, shot)
-    except NoModel:
-        return not_checked(NO_MODEL)
+    return p.module.judge_shot(tools, shot)
 
 
 def load_screen(path: Path) -> Observation:
@@ -207,26 +252,49 @@ def _walk(args: argparse.Namespace, make_llm: MakeLLM) -> int:
     if not run.steps.is_file():
         raise ConfigError(f"{args.run} has no steps.jsonl: give the folder of one run")
     args.platform = args.platform or platform_of(run) or "android"
-    chosen = picks(args.check)
+    kind = walk_of(run)
+    chosen = walk_picks(args.check, kind)
     ended = {"status": args.ended} if args.ended else None
     walked = read_walked(run, args.journey, ended=ended)       # read once; each check is
-    tools = _tools(args, make_llm, chosen)                      # told which walk it is
+    tools = _tools(args, make_llm, [p for p in chosen if p.walk == kind])   # told its walk
+    runner = Runner()
     results: dict[str, tuple[Pick, Result]] = {}
     for p in chosen:
+        if p.walk != kind:
+            results[p.key] = (p, not_checked(
+                f"this run is a {_walk_name(kind)} walk, and {p.key} judges a "
+                f"{_walk_name(p.walk)} one: give the run folder of that walk"))
+            continue
         as_walked = replace(walked, walk=p.walk, options=p.options)
-        results[p.key] = (p, _one_walk(p, tools, as_walked))
+        results[p.key] = (p, runner.run(p, partial(_one_walk, p, tools, as_walked)))
     about = {"kind": "walk", "run": str(args.run), "journey": args.journey,
-             "platform": tools.platform.name}
-    return _report(args, about, results)
+             "walk": kind, "platform": tools.platform.name}
+    return _report(args, about, results, runner)
+
+
+def walk_picks(text: str, kind: str) -> list[Pick]:
+    """The checks to run on a run made as a `kind` walk: those named; with nothing named,
+    or "all", every check that judges that kind of walk."""
+    names = [n for n in (part.strip() for part in text.split(",")) if n]
+    if not names:
+        return for_walk(kind)
+    chosen: dict[str, Pick] = {}
+    for name in names:
+        for p in (for_walk(kind) if name == "all" else picks(name)):
+            chosen.setdefault(p.key, p)
+    return list(chosen.values())
+
+
+def _walk_name(walk: str) -> str:
+    if walk.startswith("language="):
+        return f"{walk.partition('=')[2]} language"
+    return WALKS.get(walk, walk)
 
 
 def _one_walk(p: Pick, tools: Tools, walked: Walked) -> Result:
     if p.module.judge is None:
         return not_checked(f"{p.module.key} judges single screenshots only")
-    try:
-        return p.module.judge(tools, walked)
-    except NoModel:
-        return not_checked(NO_MODEL)
+    return p.module.judge(tools, walked)
 
 
 # ---- shared ------------------------------------------------------------------------------
@@ -247,7 +315,7 @@ def filed(p: Pick, result: Result) -> dict[str, Any]:
 
 
 def _report(args: argparse.Namespace, about: dict[str, Any],
-            results: dict[str, tuple[Pick, Result]]) -> int:
+            results: dict[str, tuple[Pick, Result]], runner: Runner) -> int:
     if args.json:
         print(json.dumps({"a11y_lens": __version__, "input": about,
                           "results": {k: filed(p, r) for k, (p, r) in results.items()}},
@@ -255,7 +323,13 @@ def _report(args: argparse.Namespace, about: dict[str, Any],
     else:
         print(human(about, {k: r for k, (_, r) in results.items()}))
     failing = (FAILS, CHECK) if args.strict else (FAILS,)
-    return FAILED if any(r.verdict in failing for _, r in results.values()) else OK
+    if any(r.verdict in failing for _, r in results.values()):
+        return FAILED
+    if runner.model_failed:
+        print("a11y-lens: the model could not answer for every check: see \"not checked\"",
+              file=sys.stderr)
+        return NO_ANSWER
+    return OK
 
 
 def human(about: dict[str, Any], results: dict[str, Result]) -> str:

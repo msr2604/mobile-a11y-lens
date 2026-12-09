@@ -7,16 +7,16 @@ authors:
     given-names: Mayuresh
     orcid: "https://orcid.org/0009-0009-4209-4029"
     website: "https://github.com/msr2604"
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-08
 license: Apache-2.0
 repository-code: "https://github.com/msr2604/mobile-a11y-lens"
 abstract: >-
   mobile-a11y-lens judges the accessibility of Android and iOS app screens, one
-  screenshot at a time or a whole walked user journey at once. Seven checks (screen
-  reader, keyboard, colour and contrast, largest text, motion, plain words, localization)
-  each stand alone and answer in one shape: a verdict, a summary and findings filed under
-  WCAG 2.2 rules. Code measures what it can; a model looks only where code cannot tell.
+  screenshot at a time or a whole walked user journey at once. Eight checks (screen
+  reader, by ear, keyboard, colour and contrast, largest text, motion, plain words,
+  localization) each stand alone and answer in one shape: a verdict, a summary and
+  findings, filed under the WCAG 2.2 rule each bears on when there is one. Code measures what it can; a model looks only where code cannot tell.
 keywords:
   - accessibility
   - mobile apps
