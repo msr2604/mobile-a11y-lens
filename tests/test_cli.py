@@ -5,11 +5,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from journey_core.llm import LLM, Request
+from journey_core.llm import LLM, LLMError, Request
 from journey_core.screen import Observation, screen_to_dict
 from journey_core.testing import PNG, FakeLLM, el
 
-from a11y_lens.cli import BAD_INPUT, FAILED, NO_ANSWER, NO_MODEL, OK, main, shot_picks
+from a11y_lens import cli
+from a11y_lens.cli import BAD_INPUT, FAILED, NO_ANSWER, NO_MODEL, NOTE, OK, main, shot_picks
+from a11y_lens.module import MODEL_FAILED
 from a11y_lens.modules import ALL
 from test_reading import make_run, screen
 
@@ -67,7 +69,7 @@ def test_a_screenshot_is_judged_and_answers_in_the_results_shape(
     keys = out["results"]["keys"]
     assert set(keys) == {"module", "label", "walk", "version", "verdict", "summary",
                          "findings", "facts", "cost_usd"}
-    assert keys["verdict"] == "passes"
+    assert keys["verdict"] == "no problem found"
     assert models.made == []                       # keys needs no model: none was started
 
 
@@ -95,7 +97,7 @@ def test_no_model_asks_no_model_and_says_which_checks_needed_one(
     assert code == OK
     assert models.made == []
     verdicts = {k: r["verdict"] for k, r in out["results"].items()}
-    assert verdicts["keys"] == "passes"
+    assert verdicts["keys"] == "no problem found"
     assert verdicts["reader"] != "not checked"     # its audit of one screen is code
     assert {k for k, v in verdicts.items() if v == "not checked"} == {"colours", "words"}
     assert out["results"]["words"]["summary"] == NO_MODEL
@@ -157,7 +159,7 @@ def test_a_walked_journey_is_judged_from_its_run_folder(
     assert code == OK
     assert out["input"] == {"kind": "walk", "run": str(run.root), "journey": "search",
                             "walk": "light", "platform": "ios"}
-    assert out["results"]["keys"]["verdict"] == "passes"
+    assert out["results"]["keys"]["verdict"] == "no problem found"
     assert out["results"]["colours"]["verdict"] == "not checked"
 
 
@@ -182,3 +184,101 @@ def test_strict_also_fails_on_a_check_that_asks_for_a_look(
     assert out["results"]["reader"]["verdict"] == "check"     # two of one name: a look
     assert code == OK
     assert run_json(capsys, [*argv, "--strict"])[0] == FAILED
+
+
+class TimesOut(Models):
+    """A model that never answers."""
+
+    def answer(self, request: Request) -> dict[str, Any]:
+        raise LLMError("timed out")
+
+
+BOX, BELOW, WIDE = (20, 100, 380, 240), (20, 300, 380, 440), (900, 0, 1400, 100)
+
+
+def small_screen(*labels: str) -> Observation:
+    return Observation(png=b"", elements=tuple(
+        el(i, label, bounds=box) for i, (label, box) in enumerate(zip(labels, (BOX, BELOW),
+                                                                      strict=False))),
+        foreground="com.example", size=(400, 800))
+
+
+def one_tap_run(root: Path, shown: Observation, meta: dict[str, Any] | None = None) -> str:
+    run = make_run(root, [{"journey_id": "a", "screen": "Home", "kind": "tap", "target": 0,
+                           "action": "tap"}], screens={1: shown}, meta=meta)
+    return str(run.root)
+
+
+def test_a_model_failure_in_the_replay_keeps_what_code_read_and_its_exit_code(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """`walk` with the reader, and the model times out on the step it listens for."""
+    tail = ["--journey", "a", "--ended", "completed", "--check", "reader"]
+    nameless = one_tap_run(tmp_path / "one", small_screen("Search", ""))
+    code, out = run_json(capsys, ["walk", nameless, *tail], TimesOut())
+    reader = out["results"]["reader"]
+    assert reader["verdict"] == "fails"                  # the button with no name
+    assert [(f["kind"], f["by_model"]) for f in reader["findings"]] == [
+        ("unlabeled", False)]
+    assert reader["facts"][MODEL_FAILED] == 1
+    assert code == FAILED                                # what the code findings call for
+    # nothing wrong that code can read: not a clean result, the model did not answer
+    clean = one_tap_run(tmp_path / "two", small_screen("Search", "Settings"))
+    code, out = run_json(capsys, ["walk", clean, *tail], TimesOut())
+    assert out["results"]["reader"]["verdict"] == "not checked"
+    assert out["results"]["reader"]["facts"][MODEL_FAILED] == 1
+    assert code == NO_ANSWER
+
+
+def test_no_model_keeps_what_code_found_with_the_largest_text(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    picture, tree = files(tmp_path)
+    off = Observation(png=b"", elements=(el(0, "Wide", bounds=WIDE),),
+                      foreground="com.example", size=(1080, 2400))
+    tree.write_text(json.dumps(screen_to_dict(off)))
+    models = Models()
+    shot = ["shot", str(picture), "--screen", str(tree), "--check", "layout", "--no-model"]
+    code, out = run_json(capsys, shot, models)
+    layout = out["results"]["layout"]
+    assert (layout["verdict"], code, models.made) == ("fails", FAILED, [])
+    assert [(f["kind"], f["by_model"]) for f in layout["findings"]] == [("off_screen", False)]
+    # the same on a walk made with the largest text
+    large = {"run_id": "r", "platform": "android", "extra": {"walk": "large-text"}}
+    walk = ["walk", one_tap_run(tmp_path / "run", off, large), "--journey", "a", "--ended",
+            "completed", "--check", "layout", "--no-model"]
+    code, out = run_json(capsys, walk, models)
+    layout = out["results"]["layout"]
+    assert (layout["verdict"], code) == ("fails", FAILED)
+    assert [f["kind"] for f in layout["findings"]] == ["off_screen"]
+    assert "no model looked" in layout["summary"]
+    # code found nothing: the check still needs a model, and says so
+    tree.write_text(json.dumps(screen_to_dict(screen("Search"))))
+    code, out = run_json(capsys, shot, models)
+    assert (out["results"]["layout"]["verdict"], code) == ("not checked", NO_ANSWER)
+    assert out["results"]["layout"]["summary"] == NO_MODEL
+
+
+def test_every_answer_says_what_it_is_and_is_not_evidence_of(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    picture, tree = files(tmp_path)
+    argv = ["shot", str(picture), "--screen", str(tree), "--check", "keys"]
+    _code, out = run_json(capsys, argv)
+    assert out["note"] == NOTE
+    assert "It is not a statement that an app conforms to WCAG or any law." in NOTE
+    assert main(argv, Models()) == OK
+    printed = capsys.readouterr().out
+    assert printed.rstrip().endswith(NOTE)               # the last thing a person reads
+    # a clean check is "no problem found": the word "passes" is never printed
+    assert "1 no problem found" in printed
+    assert "passes" not in printed
+
+
+def test_the_backend_is_a_flag_and_a_wrong_one_is_refused(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.delenv("JOURNEY_BACKEND", raising=False)
+    args = cli.parser().parse_args(["shot", "home.png", "--backend", "api"])
+    assert args.backend == "api"
+    assert type(cli.by_backend("api")("m", "low")).__name__ == "AnthropicAPILLM"
+    assert type(cli.by_backend("plan")("m", "low")).__name__ == "ClaudeCodeLLM"
+    monkeypatch.setenv("JOURNEY_BACKEND", "local")
+    assert cli.main(["shot", "home.png"]) == cli.BAD_INPUT
+    assert "plan, api" in capsys.readouterr().err

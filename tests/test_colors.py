@@ -173,11 +173,11 @@ def test_the_verdict_is_set_by_code_from_what_was_measured_and_seen() -> None:
     junk = [{"kind": "made_up", "where": "x", "what": "y", "who": [], "severity": "serious"},
             {"kind": "colour_only", "where": "x", "what": "", "who": [], "severity": "serious"},
             "not a finding"]
-    assert review(reviewer([], []), png, text).verdict == "passes"
+    assert review(reviewer([], []), png, text).verdict == "no problem found"
     assert review(reviewer([minor], []), png, text).verdict == "check"
     assert review(reviewer([serious], []), png, text).verdict == "fails"
     cleaned = review(reviewer(junk, []), png, text)
-    assert (cleaned.verdict, cleaned.seen) == ("passes", [])      # unusable findings are dropped
+    assert (cleaned.verdict, cleaned.seen) == ("no problem found", [])   # unusable ones dropped
 
 
 def test_the_model_says_whether_a_faint_thing_is_text_or_a_part() -> None:
@@ -236,7 +236,7 @@ def test_text_with_almost_no_contrast_is_handed_on_not_failed() -> None:
     seen: list[Request] = []
     result = review(reviewer([], seen), png, covered)
     assert result.failed == []
-    assert result.verdict == "passes"
+    assert result.verdict == "no problem found"
     assert "shows almost no contrast" in seen[0].prompt        # the model is asked to look
     assert result.to_dict()["not_seen"] == ["Language"]
 
@@ -487,7 +487,7 @@ def test_a_weak_icon_fails_the_screen_and_a_field_with_a_faint_edge_asks_for_a_l
     assert [(f.kind, f.severity) for f in note] == [("field_contrast", "minor")]
     assert "may not see where to type" in note[0].detail
     bare = review(reviewer([], []), drawn([]), [field(0, "Search", (20, 100, 380, 160))])
-    assert (bare.verdict, findings_of(bare, "Search")) == ("passes", [])
+    assert (bare.verdict, findings_of(bare, "Search")) == ("no problem found", [])
     assert set(COLOURS.rules) >= {"icon_contrast", "field_contrast"}
     assert COLOURS.rules["icon_contrast"] == ("1.4.11",)
 

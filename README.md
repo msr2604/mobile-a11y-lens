@@ -13,6 +13,9 @@ keyboard can reach); Claude looks at the rest (colour used as the only signal, w
 are hard to follow, text that no longer fits). It never touches a phone: it judges
 pictures and the data saved with them. Free and open source, made by Mayuresh Raut.
 
+> This is evidence of problems found by automated checks. It is not a statement that an
+> app conforms to WCAG or any law. No problem found does not mean a rule is met.
+
 ![How it works: one screenshot, or one walked journey read from a run folder, goes to the checks (screen reader, keys, colour and contrast, largest text, motion, plain words, localization); each stands alone and gives back a result: a verdict, a summary and findings](https://raw.githubusercontent.com/msr2604/mobile-a11y-lens/main/docs/images/how-it-works.svg)
 
 ## The checks
@@ -44,7 +47,10 @@ a11y-lens list
 Optional: `pip install pillow` lets the colours check measure contrast and draw how the
 screen looks to people who see colour differently. Checks that need a model use Claude
 through the [Claude Code](https://claude.com/claude-code) command (`claude`), signed in
-to your Claude plan. There is no API key to set.
+to your Claude plan.
+
+Teams and CI can use an Anthropic API key instead: `pip install "mobile-journey-core[api]"`,
+put the key in `ANTHROPIC_API_KEY`, and add `--backend api` (or set `JOURNEY_BACKEND=api`).
 
 Then:
 
@@ -72,10 +78,10 @@ A short table comes back:
 ```text
 a11y-lens: home.png (android)
 
-CHECK    VERDICT      SUMMARY
-reader   fails        a simulated screen reader stops on 3 items; 1 problem and 1 hint
-keys     fails        1 control on this screen does not say it can take focus
-colours  passes       ...
+CHECK    VERDICT           SUMMARY
+reader   fails             a simulated screen reader stops on 3 items; 1 problem and 1 hint
+keys     fails             1 control on this screen does not say it can take focus
+colours  no problem found  ...
 
 reader:
   serious  unlabeled_image: home: a button with no name: a simulated screen reader says only "unlabeled, button"
@@ -83,7 +89,9 @@ reader:
 keys:
   blocks   unreachable: home: “Settings” does not say it can take focus, so a keyboard cannot get to it
 
-2 fails, 1 passes
+2 fails, 1 no problem found
+
+This is evidence of problems found by automated checks. It is not a statement that an app conforms to WCAG or any law. No problem found does not mean a rule is met.
 ```
 
 The exit code, for CI:
@@ -153,13 +161,15 @@ the same journey, which localization compares with; it judges without it and say
       "facts": {},
       "cost_usd": 0.0
     }
-  }
+  },
+  "note": "This is evidence of problems found by automated checks. It is not a statement that an app conforms to WCAG or any law. No problem found does not mean a rule is met."
 }
 ```
 
 | Field | Values |
 |---|---|
-| `verdict` | `passes`, `check` (worth a look), `fails`, `not checked` (with the reason in `summary`) |
+| `verdict` | `no problem found`, `check` (worth a look), `fails`, `not checked` (with the reason in `summary`) |
+| `note` | the same sentence in every answer: what the results are, and are not, evidence of |
 | `severity` | `blocks` and `serious` fail; `minor` asks for a look; a `hint` counts against nothing |
 | `facts` | numbers worth keeping: stops read out, steps judged, contrast measured... |
 | `cost_usd` | what the model calls would cost at API list prices (on a Claude plan you pay the plan) |

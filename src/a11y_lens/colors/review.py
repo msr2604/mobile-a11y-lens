@@ -18,7 +18,7 @@ Two halves, kept apart on purpose:
   its rule.
 
 The verdict is set by code from the two: "fails" when a measured contrast fails or the
-model reports something serious, "check" for lesser findings, "passes" otherwise.
+model reports something serious, "check" for lesser findings, "no problem found" otherwise.
 
 Without a model (`llm` None) the measured half is done all the same and the verdict is
 that of the measurements; the notes say that nothing was looked at.
@@ -37,7 +37,7 @@ from a11y_lens.colors.vision import KINDS, WHO, simulate
 from a11y_lens.module import parse_seen
 
 VERSION = "colours-4"
-PASSES, CHECK, FAILS = "passes", "check", "fails"
+PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("colour_only", "states_look_alike", "low_contrast_text", "low_contrast_part",
         "text_over_picture", "vanishes", "other")
 MAX_MEASURED_SHOWN = 12
@@ -114,7 +114,7 @@ class Seen:
 
 @dataclass(frozen=True, slots=True)
 class ColourReview:
-    verdict: str                 # passes, check, fails
+    verdict: str                 # no problem found, check, fails
     summary: str
     measured: list[TextContrast] = field(default_factory=list)   # every text that was measured
     parts: list[PartContrast] = field(default_factory=list)      # every icon and field

@@ -13,7 +13,7 @@ Two halves, as elsewhere:
   for it.
 
 The verdict is set by code: "fails" when code found something certain or the model reports
-something serious, "check" for lesser findings, "passes" otherwise.
+something serious, "check" for lesser findings, "no problem found" otherwise.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -23,10 +23,10 @@ from journey_core.llm import LLM, Request, ask_with_retry
 from journey_core.screen import Observation
 
 from a11y_lens.layout.fit import Problem, fit
-from a11y_lens.module import parse_seen
+from a11y_lens.module import UNKNOWN, parse_seen
 
 VERSION = "layout-2"
-PASSES, CHECK, FAILS = "passes", "check", "fails"
+PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("cut_off", "clipped", "overlap", "out_of_reach", "did_not_grow", "other")
 # each text field a model gives, and its limit
 FIELDS = {"where": 160, "what": 300}
@@ -87,7 +87,7 @@ class Seen:
 
 @dataclass(frozen=True, slots=True)
 class LayoutReview:
-    verdict: str                 # passes, check, fails
+    verdict: str                 # no problem found, check, fails, not checked
     summary: str
     problems: list[Problem] = field(default_factory=list)    # found by code
     seen: list[Seen] = field(default_factory=list)           # seen by the model
@@ -101,10 +101,18 @@ class LayoutReview:
                 "cost_usd": round(self.cost_usd, 4)}
 
 
-def review(llm: LLM, png: bytes, screen: Observation | None = None) -> LayoutReview:
-    """Review one large-text screenshot. `screen`: its elements, when known."""
+NOT_LOOKED = "no model looked, so only what code found is given"
+
+
+def review(llm: LLM | None, png: bytes, screen: Observation | None = None) -> LayoutReview:
+    """Review one large-text screenshot. `screen`: its elements, when known. With no model
+    (`llm` None), only what code found for certain is given; when that is nothing, the
+    verdict is "not checked"."""
     found = fit(screen) if screen is not None else []
     problems = [p for p in found if p.certain]
+    if llm is None:
+        return LayoutReview(verdict=FAILS if problems else UNKNOWN, summary=NOT_LOOKED,
+                            problems=problems)
     certain = "\n".join(f"- {p.detail}" for p in problems)
     hints = "\n".join(f"- {p.detail}" for p in found if not p.certain)
     prompt = ("The picture is the screen with the largest text."

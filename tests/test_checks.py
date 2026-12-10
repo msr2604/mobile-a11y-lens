@@ -90,7 +90,7 @@ def test_the_large_text_verdict_is_set_from_what_code_and_the_model_found() -> N
     assert len(seen[0].images) == 1
     assert result.verdict == "fails"
     assert result.seen[0].kind == "cut_off"
-    assert review_layout(looker([], []), PNG).verdict == "passes"
+    assert review_layout(looker([], []), PNG).verdict == "no problem found"
     minor = {**cut, "severity": "minor"}
     assert review_layout(looker([minor], []), PNG).verdict == "check"
     off = screen(el(0, "Wide", bounds=(900, 0, 1400, 100)))
@@ -100,8 +100,17 @@ def test_the_large_text_verdict_is_set_from_what_code_and_the_model_found() -> N
     maybe = screen(el(0, "A paragraph with a link", clickable=False, bounds=(0, 0, 900, 200)),
                    el(1, "a link", clickable=False, bounds=(700, 100, 1000, 300)))
     unconfirmed = review_layout(looker([], asked), PNG, maybe)
-    assert (unconfirmed.verdict, unconfirmed.problems) == ("passes", [])
+    assert (unconfirmed.verdict, unconfirmed.problems) == ("no problem found", [])
     assert "often innocent" in asked[0].prompt
+
+
+def test_with_no_model_the_large_text_review_gives_what_code_found() -> None:
+    off = screen(el(0, "Wide", bounds=(900, 0, 1400, 100)))
+    alone = review_layout(None, PNG, off)
+    assert (alone.verdict, [p.kind for p in alone.problems]) == ("fails", ["off_screen"])
+    assert "no model looked" in alone.summary
+    # code found nothing and nobody looked at the picture: that is not a clean result
+    assert review_layout(None, PNG, screen(el(0, "Save"))).verdict == "not checked"
 
 
 
@@ -274,7 +283,7 @@ def test_each_text_is_judged_once_under_the_screen_it_first_appears_on() -> None
     assert (result.verdict, result.seen[0].plainer) == ("check", "Keep in step")
     serious = {**jargon, "kind": "unclear_error", "severity": "serious"}
     assert review(looker([serious], []), [("Home", ["Error 5"])]).verdict == "fails"
-    assert review(looker([], []), []).verdict == "passes"            # no words, no call
+    assert review(looker([], []), []).verdict == "no problem found"            # no words, no call
 
 
 

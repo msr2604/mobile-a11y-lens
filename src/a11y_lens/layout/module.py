@@ -11,7 +11,7 @@ own magnifier counts, which people who know the rule read both ways.
 from journey_core.llm import LLMError
 from journey_core.screen import signature
 
-from a11y_lens.layout.review import VERSION, LayoutReview, review
+from a11y_lens.layout.review import NOT_LOOKED, VERSION, LayoutReview, review
 from a11y_lens.module import (
     MINOR,
     MODEL_FAILED,
@@ -19,6 +19,7 @@ from a11y_lens.module import (
     UNKNOWN,
     Finding,
     Module,
+    NoModelError,
     Result,
     Shot,
     Tools,
@@ -34,6 +35,7 @@ from a11y_lens.module import (
 KINDS = ("cut_off", "clipped", "overlap", "out_of_reach", "did_not_grow", "off_screen",
          "large_text_stuck", "pushed_off")
 LOOK = ("did_not_grow",)         # kinds that are never more than a place to look
+NEEDS_MODEL = "code found nothing wrong, and the rest of this check needs a model"
 
 
 def findings_of(found: LayoutReview, where: str) -> list[Finding]:
@@ -66,7 +68,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
                 signature(step.screen.elements) if step.screen else "")
         if memo not in tools.memo and step.picture is not None:
             try:
-                found = review(tools.model(), step.picture(), step.screen)
+                found = review(tools.llm, step.picture(), step.screen)
             except LLMError as err:
                 if type(err) is not LLMError:
                     raise
@@ -84,6 +86,8 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         return Result(UNKNOWN, "no screenshots to review"
                       + (f"; {skipped} could not be reviewed" if skipped else ""),
                       facts={MODEL_FAILED: skipped} if skipped else {})
+    if tools.llm is None and not findings:
+        raise NoModelError(NEEDS_MODEL)          # code found nothing: not checked
     failing = len({f.where for f in findings if f.severity == SERIOUS})
     summary = (f"{failing} of {plural(reviewed, 'screen')} fail with the largest text" if failing
                else f"{plural(reviewed, 'screen')} reviewed with the largest text, none fail")
@@ -91,14 +95,17 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         summary += "; and the walk could not be finished this way"
     return Result(verdict_of(findings), summary
                   + (f"; {skipped} could not be reviewed" if skipped else "")
+                  + ("" if tools.llm else f"; {NOT_LOOKED}")
                   + cut_short(walked),
                   tuple(findings), {**{"screens": reviewed},
                    **({MODEL_FAILED: skipped} if skipped else {})}, cost)
 
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:
-    found = review(tools.model(), shot.png, shot.screen)
+    found = review(tools.llm, shot.png, shot.screen)
     findings = findings_of(found, shot.name)
+    if tools.llm is None and not findings:
+        raise NoModelError(NEEDS_MODEL)          # code found nothing: not checked
     return Result(verdict_of(findings), found.summary, tuple(findings), {}, found.cost_usd)
 
 

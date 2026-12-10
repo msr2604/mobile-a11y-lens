@@ -37,7 +37,10 @@ from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Observation, kind_of, signature
 
 # Every module answers with one of these, so results can be shown and counted alike.
-PASSES, CHECK, FAILS, UNKNOWN = "passes", "check", "fails", "not checked"
+# PASSES says "no problem found": a check can show a rule is broken, never that it is met.
+PASSES, CHECK, FAILS, UNKNOWN = "no problem found", "check", "fails", "not checked"
+# Results saved before the word changed say "passes".
+OLD_VERDICTS = {"passes": PASSES}
 # How much a finding matters. "blocks" and "serious" fail; "minor" asks for a look;
 # a "hint" is a place to look that nothing is counted against.
 BLOCKS, SERIOUS, MINOR, HINT = "blocks", "serious", "minor", "hint"
@@ -62,7 +65,7 @@ class Finding:
 
 @dataclass(frozen=True, slots=True)
 class Result:
-    verdict: str                 # passes, check, fails, not checked
+    verdict: str                 # no problem found, check, fails, not checked
     summary: str                 # one or two sentences a person can act on
     findings: tuple[Finding, ...] = ()
     facts: Mapping[str, Any] = field(default_factory=dict)   # numbers worth keeping
@@ -85,6 +88,12 @@ def verdict_of(findings: tuple[Finding, ...] | list[Finding], models_count: bool
 
 def not_checked(why: str) -> Result:
     return Result(UNKNOWN, why)
+
+
+def read_verdict(saved: str) -> str:
+    """A verdict read back from a saved result, in today's words: an old "passes" is
+    "no problem found"."""
+    return OLD_VERDICTS.get(saved, saved)
 
 
 def parse_seen(raw: Any, kinds: Collection[str], limits: Mapping[str, int],

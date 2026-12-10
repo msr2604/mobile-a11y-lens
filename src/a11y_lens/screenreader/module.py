@@ -23,8 +23,10 @@ from a11y_lens.module import (
     FAILS,
     HINT,
     MINOR,
+    MODEL_FAILED,
     PASSES,
     SERIOUS,
+    UNKNOWN,
     Finding,
     Module,
     Result,
@@ -111,8 +113,11 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             if (r.screen, f.kind, f.index) not in seen:
                 seen.add((r.screen, f.kind, f.index))
                 findings.append(Finding(f.kind, severity_of(f), r.screen, f.detail))
+    # steps the model failed on are counted, so the answer is known not to be whole
+    failed = {MODEL_FAILED: replay.unanswered} if replay.unanswered else {}
     if replay.verdict not in VERDICT and not findings:
-        return not_checked(replay.summary + ("" if tools.llm else f"; {NO_LISTENING}"))
+        return Result(UNKNOWN, replay.summary + ("" if tools.llm else f"; {NO_LISTENING}"),
+                      facts=failed)
     verdict = VERDICT.get(replay.verdict, PASSES)
     if any(f.severity in (BLOCKS, SERIOUS) for f in findings):
         verdict = FAILS              # a control with no name fails, even off the route
@@ -124,8 +129,8 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     summary = replay.summary + (f"; {EMBEDDED} on {web} of its screens was not judged"
                                 if web else "") + ("" if tools.llm else f"; {NO_LISTENING}")
     return Result(verdict, summary, tuple(findings),
-                  {"steps": len(judged), "found": sum(r.outcome == "found" for r in judged)},
-                  replay.cost_usd)
+                  {"steps": len(judged), "found": sum(r.outcome == "found" for r in judged),
+                   **failed}, replay.cost_usd)
 
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:

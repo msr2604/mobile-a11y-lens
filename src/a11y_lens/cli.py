@@ -10,10 +10,12 @@ Every command answers in the same shape. With `--json`:
      "input":   {"kind": "shot" | "walk", ...what was judged},
      "results": {"colours": {"module": "colours", "label": ..., "walk": ..., "version": ...,
                              "verdict": ..., "summary": ..., "findings": [...],
-                             "facts": {...}, "cost_usd": ...}, ...}}
+                             "facts": {...}, "cost_usd": ...}, ...},
+     "note":    what the results are, and are not, evidence of}
 
 Each entry in `results` is a check's `Result.to_dict()` with the check's name beside it,
-the way journey files its results. Without `--json`, a short table for people.
+the way journey files its results. Without `--json`, a short table for people, with the
+same note under it.
 
 The exit code: 0 when no check fails, 1 when one does (with `--strict`, also when one asks
 for a look), 2 when the input was wrong or could not be read (a damaged run folder, an
@@ -30,9 +32,11 @@ another run, so by default only what code measured or read decides.
 large-text, language=fr...). With no `--check`, or with `all`, the checks for that kind of
 walk run; a check named for another kind says "not checked" and which run it needs.
 
-The model is Claude, through the Claude Code CLI and its login (`claude`), never an API
-key. `--no-model` asks no model: each check does what code alone can (colours still measures
-contrast), and a check that can do nothing without the model says "not checked".
+The model is Claude. By default it is called through the Claude Code CLI and its login
+(`claude`); `--backend api` (or JOURNEY_BACKEND=api) calls the Anthropic API with the key
+in ANTHROPIC_API_KEY instead. `--no-model` asks no model: each check does what code alone
+can (colours still measures contrast), and a check that can do nothing without the model
+says "not checked".
 
 Takes in:   command-line words; a PNG and a screen's JSON, or a run folder
 Gives back: the checks' results, printed
@@ -50,7 +54,8 @@ from pathlib import Path
 from typing import Any
 
 from journey_core.errors import ConfigError, JourneyError, LLMError, PlanLimitError
-from journey_core.llm import LLM, ClaudeCodeLLM
+from journey_core.llm import BACKENDS, LLM, backend_from
+from journey_core.llm import make_llm as make_backend_llm
 from journey_core.platform import profile_for
 from journey_core.screen import Observation, screen_from_dict
 from journey_core.workspace import RunSpace
@@ -78,6 +83,10 @@ IMAGE_SIDE = 1200                # the model's copy of a screenshot: longest sid
 OK, FAILED, BAD_INPUT, NO_ANSWER = 0, 1, 2, 3
 NOTHING_JUDGED = "no check could judge anything: see \"not checked\""
 NO_MODEL = "needs a model, and --no-model was given"
+# said with every result: in the JSON as "note", and under the table for people
+NOTE = ("This is evidence of problems found by automated checks. It is not a statement "
+        "that an app conforms to WCAG or any law. No problem found does not mean a rule "
+        "is met.")
 PLAN_LIMIT = "not run: the Claude plan's usage limit was reached; run it again later"
 WALKS = {LIGHT: "light", "dark": "dark mode", "large-text": "largest text",
          "motion": "motion", "by-ear": "by-ear"}
@@ -85,9 +94,11 @@ WALKS = {LIGHT: "light", "dark": "dark mode", "large-text": "largest text",
 MakeLLM = Callable[[str, str], LLM]
 
 
-def claude_code(model: str, effort: str) -> LLM:
-    """The model through the Claude Code CLI, signed in to a Claude plan."""
-    return ClaudeCodeLLM(model, effort, image_max_side=IMAGE_SIDE)
+def by_backend(backend: str) -> MakeLLM:
+    """How the model is made for `backend`: "plan" (the Claude Code CLI, signed in to a
+    Claude plan) or "api" (the Anthropic API, with your key)."""
+    return lambda model, effort: make_backend_llm(backend, model, effort,
+                                                  image_max_side=IMAGE_SIDE)
 
 
 class Runner:
@@ -121,9 +132,10 @@ class Runner:
                                "this is a bug: please report it")
 
 
-def main(argv: Sequence[str] | None = None, make_llm: MakeLLM = claude_code) -> int:
+def main(argv: Sequence[str] | None = None, make_llm: MakeLLM | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        make_llm = make_llm or by_backend(backend_from(getattr(args, "backend", None)))
         if args.command == "list":
             return _list(args)
         if args.command == "shot":
@@ -177,6 +189,10 @@ def _common(cmd: argparse.ArgumentParser, platform: str | None) -> None:
     cmd.add_argument("--no-model", action="store_true",
                      help="ask no model: only what code can tell (some checks say not checked)")
     cmd.add_argument("--model", default=MODEL, help=f"the Claude model (default {MODEL})")
+    cmd.add_argument("--backend", choices=BACKENDS, default=None,
+                     help="how the model is called: plan (the claude command, signed in "
+                          "with your Claude subscription) or api (your key in "
+                          "ANTHROPIC_API_KEY). Default: JOURNEY_BACKEND, else plan")
     cmd.add_argument("--effort", default=EFFORT, help=f"its effort (default {EFFORT})")
     cmd.add_argument("--strict", action="store_true",
                      help="exit 1 when a check asks for a look, not only when one fails")
@@ -353,7 +369,8 @@ def _report(args: argparse.Namespace, about: dict[str, Any],
             results: dict[str, tuple[Pick, Result]], runner: Runner) -> int:
     if args.json:
         print(json.dumps({"a11y_lens": __version__, "input": about,
-                          "results": {k: filed(p, r) for k, (p, r) in results.items()}},
+                          "results": {k: filed(p, r) for k, (p, r) in results.items()},
+                          "note": NOTE},
                          indent=2, ensure_ascii=False))
     else:
         print(human(about, {k: r for k, (_, r) in results.items()}))
@@ -402,7 +419,7 @@ def human(about: dict[str, Any], results: dict[str, Result]) -> str:
         counts[r.verdict] = counts.get(r.verdict, 0) + 1
     cost = sum(r.cost_usd for r in results.values())
     lines += ["", ", ".join(f"{n} {verdict}" for verdict, n in counts.items())
-              + (f" (model: ${cost:.2f} at API list prices)" if cost else "")]
+              + (f" (model: ${cost:.2f} at API list prices)" if cost else ""), "", NOTE]
     return "\n".join(lines)
 
 

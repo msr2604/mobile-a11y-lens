@@ -16,5 +16,14 @@ CITATION.cff ("Cite this repository" on GitHub).
 It began as the accessibility part of mobile-journeys
 (https://github.com/msr2604/mobile-journeys), by the same author.
 
+Third-party material
+
+tests/data/talkback holds test files recorded from screens of the Wikipedia Android app.
+The app's own words are from that app, (c) Wikimedia Foundation, under the Apache
+License 2.0. Article titles, extracts and descriptions are from Wikipedia, by its
+contributors, under the Creative Commons Attribution-ShareAlike 4.0 licence (CC BY-SA 4.0).
+These test files keep their own licences and are not relicensed under this project's
+licence. See tests/data/talkback/README.md.
+
 App names are the trademarks of their owners. mobile-a11y-lens is not affiliated with or
 endorsed by the makers of the apps it judges.

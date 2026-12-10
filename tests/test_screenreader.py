@@ -6,13 +6,15 @@
 
 from typing import Any
 
+import pytest
+from journey_core.errors import LLMError, PlanLimitError
 from journey_core.llm import Request
 from journey_core.platform import IOS
 from journey_core.screen import Element, Observation, screen_from_dict, screen_to_dict
 from journey_core.testing import PNG, FakeLLM, el
 
 from a11y_lens import modules
-from a11y_lens.module import Shot, Tools
+from a11y_lens.module import FAILS, MODEL_FAILED, Shot, Step, Tools, Walked
 from a11y_lens.screenreader import StepView, announce, audit, find, stop_for, walk
 from a11y_lens.screenreader.view import MAX_STOPS, ByEar
 
@@ -206,6 +208,47 @@ def test_a_pick_the_listener_was_not_sure_of_is_not_checked() -> None:
     result = walk(FakeLLM(unsure), "Saved", "", [
         StepView(HOME, "tap", target=4, name="Home", leads_to="Saved list")])
     assert (result.verdict, result.steps[0].outcome) == ("not checked", "not checked")
+
+
+
+def test_a_step_the_model_fails_on_is_not_checked_and_what_code_read_is_kept() -> None:
+    """The model answers for the first step and fails on the second: the first step is
+    kept, the button with no name is still reported, and the result says the model failed."""
+    asked: list[Request] = []
+
+    def answer(request: Request) -> dict[str, Any]:
+        asked.append(request)
+        if len(asked) > 1:
+            raise LLMError("timed out")
+        return {"pick": 1, "sure": True, "trouble": ""}
+
+    replay = walk(FakeLLM(answer), "Saved", "", [
+        StepView(HOME, "tap", target=1, name="Home", leads_to="Search"),
+        StepView(HOME, "tap", target=5, name="Home", leads_to="Saved list")])
+    assert [s.outcome for s in replay.steps] == ["found", "not checked"]
+    assert replay.unanswered == 1
+    assert "the model could not answer for it" in replay.summary
+
+    asked.clear()
+    walked = Walked(id="a", name="Saved", ended="completed", steps=(
+        Step(name="Home", screen=HOME, kind="tap", target=1),
+        Step(name="Home", screen=HOME, kind="tap", target=5)))
+    judge = modules.find("reader").judge
+    assert judge is not None
+    result = judge(Tools(FakeLLM(answer)), walked)
+    assert result.verdict == FAILS                       # the button with no name, read by code
+    assert "unlabeled_image" in [f.kind for f in result.findings]
+    assert not any(f.by_model for f in result.findings)
+    assert result.facts[MODEL_FAILED] == 1
+
+
+def test_a_plan_limit_in_the_replay_still_stops_the_check() -> None:
+    def limit(request: Request) -> dict[str, Any]:
+        raise PlanLimitError("come back later")
+
+    with pytest.raises(PlanLimitError):
+        walk(FakeLLM(limit), "Saved", "", [
+            StepView(HOME, "tap", target=1, name="Home", leads_to="Search")])
 
 
 

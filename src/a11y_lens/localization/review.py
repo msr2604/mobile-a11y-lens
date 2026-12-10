@@ -17,7 +17,7 @@ Only the app's own words count (buttons, labels, messages). Content written by o
 article, a post, a name) is whatever language it is in.
 
 The verdict is set by code: "fails" when code found something certain or the model
-reports something serious, "check" for lesser findings, "passes" otherwise.
+reports something serious, "check" for lesser findings, "no problem found" otherwise.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -36,7 +36,7 @@ from a11y_lens.localization.texts import (
 from a11y_lens.module import parse_seen
 
 VERSION = "localization-2"
-PASSES, CHECK, FAILS = "passes", "check", "fails"
+PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("untranslated", "mixed", "cut_off", "format", "not_mirrored", "garbled", "raw_key",
         "placeholder", "other")
 # each text field a model gives, and its limit
@@ -114,7 +114,7 @@ class Seen:
 
 @dataclass(frozen=True, slots=True)
 class LocalizationReview:
-    verdict: str                 # passes, check, fails
+    verdict: str                 # no problem found, check, fails
     summary: str
     language: str
     raw: list[tuple[str, str]] = field(default_factory=list)   # (kind, text), found by code

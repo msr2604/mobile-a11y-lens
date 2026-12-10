@@ -43,7 +43,7 @@ def test_a_model_that_cannot_answer_ends_only_its_check_and_exits_3(
     captured = capsys.readouterr()
     out = json.loads(captured.out)
     assert code == NO_ANSWER
-    assert out["results"]["keys"]["verdict"] == "passes"         # printed all the same
+    assert out["results"]["keys"]["verdict"] == "no problem found"         # printed all the same
     assert out["results"]["words"]["verdict"] == "not checked"
     assert "timed out" in out["results"]["words"]["summary"]
     assert "could not answer" in captured.err
@@ -58,7 +58,7 @@ def test_after_a_plan_limit_no_other_check_asks_the_model(
     assert code == NO_ANSWER
     assert len(models.llm.requests) == 1                 # colours never asked
     assert out["results"]["colours"]["summary"] == PLAN_LIMIT
-    assert out["results"]["keys"]["verdict"] == "passes"  # needs no model: still runs
+    assert out["results"]["keys"]["verdict"] == "no problem found"  # needs no model: still runs
 
 
 def test_a_failing_check_still_exits_1_when_another_got_no_answer(
@@ -163,4 +163,4 @@ def test_a_long_journey_s_words_are_asked_about_in_parts(
     monkeypatch.setattr(sys.modules["a11y_lens.words.review"], "PART_CHARS", 200)
     found = review(FakeLLM(answer), [(f"s{i}", [f"text number {i} " * 5]) for i in range(10)])
     assert len(asked) > 1
-    assert found.verdict == "passes"
+    assert found.verdict == "no problem found"

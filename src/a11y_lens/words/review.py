@@ -17,7 +17,7 @@ names, and unexplained abbreviations. An error about what the person typed or ch
 only kind 3.3.3 is about) is told apart from every other message that goes wrong.
 
 The verdict is set by code from what the model reports: "fails" for something serious,
-"check" for lesser findings, "passes" otherwise.
+"check" for lesser findings, "no problem found" otherwise.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -28,7 +28,7 @@ from journey_core.llm import LLM, Request, ask_with_retry
 from a11y_lens.module import parse_seen
 
 VERSION = "words-2"
-PASSES, CHECK, FAILS = "passes", "check", "fails"
+PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("jargon", "unclear_action", "unclear_input_error", "unclear_error", "two_names",
         "abbreviation", "long_sentence", "other")
 # the most text sent in one question: a long journey is asked about in parts
@@ -100,7 +100,7 @@ class Seen:
 
 @dataclass(frozen=True, slots=True)
 class WordsReview:
-    verdict: str                 # passes, check, fails
+    verdict: str                 # no problem found, check, fails
     summary: str
     seen: list[Seen] = field(default_factory=list)
     cost_usd: float = 0.0

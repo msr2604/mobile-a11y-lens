@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import a11y_lens
+from a11y_lens.cli import NOTE
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/msr2604/mobile-a11y-lens"
@@ -19,6 +20,11 @@ def test_the_version_is_the_same_everywhere() -> None:
     assert top is not None
     assert top.group(1) == version
     assert f"\ndate-released: {top.group(2)}\n" in citation
+
+
+def test_the_readme_says_early_what_the_results_are_not_evidence_of() -> None:
+    top = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## ")[0]
+    assert NOTE in " ".join(top.replace("\n> ", " ").split())
 
 
 def test_links_into_the_repository_point_at_files_that_exist() -> None:

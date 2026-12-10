@@ -2,6 +2,10 @@
 
 ## 0.2.0 (2026-12-09)
 
+- New: `--backend api` (or `JOURNEY_BACKEND=api`) calls the model through the Anthropic
+  API with your key, for teams and CI. The default is unchanged: the `claude` command on
+  your Claude plan. Needs mobile-journey-core 0.1.1.
+
 Fixes from a review.
 
 - The command keeps going when the model fails. A check the model could not answer for
@@ -43,8 +47,9 @@ From a second review:
   nothing was looked at. `list` shows it as "partly"; `Module.alone` and `without_model`
   in `list --json` say so.
 - When no check could judge anything, the exit code is 3, not 0.
-- A screenshot that cannot be read is "not checked" in `colours`, never "passes". Texts
-  past the first 150 on a screen are said in the notes, not dropped in silence.
+- A screenshot that cannot be read is "not checked" in `colours`, never "no problem
+  found". Texts past the first 150 on a screen are said in the notes, not dropped in
+  silence.
 - A tappable row drawn over a text no longer hides that text from the contrast check; a
   panel much taller than the text still does. Large text is sized from the letters'
   own colour, so an icon beside it does not make it count as large.
@@ -84,6 +89,40 @@ Fixes from a third review.
 - A crash in one check keeps the others' results: they are printed, and the run still
   exits 2.
 - The JSON examples say `"a11y_lens": "0.2.0"`.
+
+The words of a result (a change you will see):
+
+- A clean verdict now reads "no problem found", not "passes": in the table, in the
+  count under it and in the JSON (`"verdict": "no problem found"`). A check can show that
+  a rule is broken; it cannot show that a rule is met. A script that compares the verdict
+  with "passes" must be changed. The exit codes are the same.
+- In Python the name `PASSES` is kept and only its value changed. Each check's own
+  review (`colors`, `layout`, `words`, `localization`) says the same word.
+  `a11y_lens.module.read_verdict` reads a "passes" from a result saved earlier as "no
+  problem found".
+- Every answer carries this note: "This is evidence of problems found by automated
+  checks. It is not a statement that an app conforms to WCAG or any law. No problem found
+  does not mean a rule is met." It is near the top of the README, under the table the
+  command prints, and in the JSON as `note`.
+
+When the model fails, or there is none:
+
+- `reader` on a walk: a step the model fails on is "not checked", and the rest is kept.
+  What code read (a control with no name, a small target, the order) is reported, the
+  result keeps a `model_failed` count, and the exit code is 1 when those findings fail
+  and 3 when they do not. Before, the whole check said "not checked". A plan limit still
+  stops the check. `JourneyWalk.unanswered` counts those steps.
+- `layout` with `--no-model`: what code found for certain (text or a control past the
+  side of the screen) is reported, on a screenshot and on a walk. When code finds
+  nothing, the check still says it needs a model. `layout.review` takes `None` for the
+  model.
+
+Test data:
+
+- `tests/data/talkback` has a README: its 40 files are recordings of the Wikipedia
+  Android app, with where the words come from and their licences (Apache-2.0 for the
+  app's own words, CC BY-SA 4.0 for article text). `NOTICE` has a third-party paragraph:
+  those files keep their own licences.
 
 ## 0.1.0 (2026-12-08)
 

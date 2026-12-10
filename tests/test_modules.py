@@ -4,6 +4,7 @@
 
 
 
+import importlib
 import io
 from dataclasses import replace
 from typing import Any
@@ -44,6 +45,7 @@ from a11y_lens.module import (
     Tools,
     Walked,
     cut_short,
+    read_verdict,
     screens,
     stuck,
     unfinished,
@@ -91,6 +93,18 @@ def test_findings_add_up_to_one_verdict() -> None:
     assert verdict_of([finding(MINOR), finding(SERIOUS)]) == FAILS
     assert verdict_of([finding(BLOCKS)]) == FAILS
 
+
+
+def test_a_clean_result_says_no_problem_found_never_passes() -> None:
+    """A check can show that a rule is broken, never that it is met."""
+    assert PASSES == "no problem found"
+    assert verdict_of([]) == "no problem found"
+    for check in ("colors", "layout", "localization", "words"):     # each check's own review
+        assert importlib.import_module(f"a11y_lens.{check}.review").PASSES == PASSES, check
+    assert "passes" not in (PASSES, CHECK, FAILS, UNKNOWN)
+    # a result saved before the word changed is read as today's word
+    assert read_verdict("passes") == PASSES
+    assert [read_verdict(v) for v in (CHECK, FAILS, UNKNOWN)] == [CHECK, FAILS, UNKNOWN]
 
 
 def test_a_walk_that_never_got_to_an_end_says_nothing_about_the_app() -> None:

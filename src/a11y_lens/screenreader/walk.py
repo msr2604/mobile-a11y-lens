@@ -30,10 +30,10 @@ only picks, and code compares, so the numbers cannot be talked up.
 For one screen there is `find`: the same listening test for one thing you name.
 """
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
-from journey_core.llm import LLM, Request, ask_with_retry
+from journey_core.llm import LLM, LLMError, Request, ask_with_retry
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Observation
 
@@ -122,6 +122,7 @@ class JourneyWalk:
     steps: list[StepResult]
     cost_usd: float = 0.0
     version: str = VERSION
+    unanswered: int = 0          # steps the model could not answer for
 
     def to_dict(self) -> dict[str, Any]:
         return {"verdict": self.verdict, "summary": self.summary, "version": self.version,
@@ -149,21 +150,32 @@ def find(llm: LLM, screen: Observation, want: str, doing: str = "",
 
 
 NOT_LISTENED = "no model was given to listen for it"
+NOT_ANSWERED = "the model could not answer for it"
 
 
 def walk(llm: LLM | None, name: str, goal: str, steps: list[StepView],
          platform: PlatformProfile = ANDROID) -> JourneyWalk:
     """The walk-through by ear of one journey. With no model (`llm` None), only what code
     reads is judged: each step whose control has no name or is not a stop; the listening
-    is not done, and those steps are not checked."""
+    is not done, and those steps are not checked. The same holds for a step the model
+    fails on: it is not checked, and `unanswered` counts it."""
     results: list[StepResult] = []
-    cost = 0.0
+    cost, unanswered = 0.0, 0
+    doing = f"{name}: {goal}" if goal else name
     for number, step in enumerate(steps, 1):
-        result, spent = _step(llm, number, step, f"{name}: {goal}" if goal else name,
-                              platform)
+        try:
+            result, spent = _step(llm, number, step, doing, platform)
+        except LLMError as err:
+            if type(err) is not LLMError:
+                raise                            # a plan limit stops the whole command
+            # the model failed on this step: what code reads there still counts
+            unanswered += 1
+            result, spent = _step(None, number, step, doing, platform)
+            result = replace(result, why=NOT_ANSWERED)
         cost += spent
         results.append(result)
-    return JourneyWalk(*_verdict(results), steps=results, cost_usd=cost)
+    return JourneyWalk(*_verdict(results), steps=results, cost_usd=cost,
+                       unanswered=unanswered)
 
 
 def _step(llm: LLM | None, number: int, step: StepView, doing: str, platform: PlatformProfile
