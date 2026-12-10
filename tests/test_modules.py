@@ -18,7 +18,13 @@ from PIL import Image
 
 from a11y_lens import modules
 from a11y_lens.layout import LAYOUT
-from a11y_lens.localization import leftovers, maybe_keys, right_to_left, same_as
+from a11y_lens.localization import (
+    leftovers,
+    maybe_keys,
+    maybe_placeholders,
+    right_to_left,
+    same_as,
+)
 from a11y_lens.localization import review as review_language
 from a11y_lens.module import (
     BLOCKS,
@@ -229,13 +235,12 @@ def test_a_placeholder_is_certain_and_a_key_is_only_a_place_to_look() -> None:
              "Rechercher", "100%", "Prix : 3,99 €", "@string/app_name", "en.wikipedia.org",
              "john_doe"]
     assert leftovers(texts) == [("placeholder", "Bonjour %1$s"),
-                                ("placeholder", "{count} articles"),
                                 ("placeholder", "@string/app_name")]
+    assert maybe_placeholders(texts) == ["{count} articles"]   # a model looks
     assert leftovers(["100% sûr", "50 % de réduction", "user@example.org"]) == []
     # content that only looks like one: a percent-encoded address, a slip, a formula
     assert leftovers(["https://x.org/wiki/%d0%a0%d1%83", "100%sure", "the set {x} is open"]) == []
-    assert leftovers(["Hello {name}", "%d items"]) == [("placeholder", "Hello {name}"),
-                                                        ("placeholder", "%d items")]
+    assert leftovers(["Hello {name}", "%d items"]) == [("placeholder", "%d items")]
     # a web address and a user name are shaped like a key: only someone looking can tell
     assert maybe_keys(texts) == ["settings_title", "home.header.title", "en.wikipedia.org",
                                  "john_doe"]

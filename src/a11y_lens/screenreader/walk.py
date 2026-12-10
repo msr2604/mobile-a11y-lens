@@ -148,9 +148,14 @@ def find(llm: LLM, screen: Observation, want: str, doing: str = "",
                 cost_usd=reply.cost_usd)
 
 
-def walk(llm: LLM, name: str, goal: str, steps: list[StepView],
+NOT_LISTENED = "no model was given to listen for it"
+
+
+def walk(llm: LLM | None, name: str, goal: str, steps: list[StepView],
          platform: PlatformProfile = ANDROID) -> JourneyWalk:
-    """The walk-through by ear of one journey."""
+    """The walk-through by ear of one journey. With no model (`llm` None), only what code
+    reads is judged: each step whose control has no name or is not a stop; the listening
+    is not done, and those steps are not checked."""
     results: list[StepResult] = []
     cost = 0.0
     for number, step in enumerate(steps, 1):
@@ -161,7 +166,7 @@ def walk(llm: LLM, name: str, goal: str, steps: list[StepView],
     return JourneyWalk(*_verdict(results), steps=results, cost_usd=cost)
 
 
-def _step(llm: LLM, number: int, step: StepView, doing: str, platform: PlatformProfile
+def _step(llm: LLM | None, number: int, step: StepView, doing: str, platform: PlatformProfile
           ) -> tuple[StepResult, float]:
     report = audit(step.screen, platform=platform)
 
@@ -192,6 +197,8 @@ def _step(llm: LLM, number: int, step: StepView, doing: str, platform: PlatformP
         return result(UNSURE, wanted.text, "", f"the screen has more than {MAX_STOPS} stops "
                       "and the listener hears only the first of them; the control comes "
                       "later"), 0.0
+    if llm is None:
+        return result(UNSURE, wanted.text, "", NOT_LISTENED), 0.0
     pick = find(llm, step.screen, step.leads_to or "the next step of this", doing, platform)
     same = pick.index == wanted.index or (pick.heard == wanted.text
                                           and _alone(wanted, report.stops))

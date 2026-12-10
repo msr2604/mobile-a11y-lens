@@ -18,7 +18,13 @@ Depends on: journey_core.screen, journey_core.llm (the model interface) and a11y
 
 from a11y_lens.localization.module import LOCALIZATION
 from a11y_lens.localization.review import LocalizationReview, Seen, review
-from a11y_lens.localization.texts import leftovers, maybe_keys, right_to_left, same_as
+from a11y_lens.localization.texts import (
+    leftovers,
+    maybe_keys,
+    maybe_placeholders,
+    right_to_left,
+    same_as,
+)
 
-__all__ = ["LOCALIZATION", "LocalizationReview", "Seen", "leftovers", "maybe_keys", "review",
-           "right_to_left", "same_as"]
+__all__ = ["LOCALIZATION", "LocalizationReview", "Seen", "leftovers", "maybe_keys",
+           "maybe_placeholders", "review", "right_to_left", "same_as"]

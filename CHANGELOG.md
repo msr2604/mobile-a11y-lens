@@ -57,6 +57,34 @@ From a second review:
 - README: the exit codes in a table. SECURITY.md: typed field text is sent with the
   screen.
 
+Fixes from a third review.
+
+- When the model fails on one screen, `colours` still judges the contrast code measured
+  there. `colours`, `layout` and `localization` keep a `model_failed` count, and a run
+  where nothing fails but the model missed a screen exits 3, not 0.
+- A walk that no check judges (an unknown `extra.walk`) says so and exits 3.
+- `reader` on a walk runs its code audit without a model (no name, small target, order):
+  a nameless button fails under `--no-model` as it does on a screenshot.
+- Small text wrapped onto two lines is no longer taken for large text: its size is a
+  line's, worked out from how many lines the words need to fit the box.
+- The reader's "misled" and the screenshot's `--want` "lost" are marked `by_model`, so
+  they do not fail a run without `--model-fails`.
+- `--strict` keeps a check's own "check" verdict when its findings are only hints (a
+  step that could not be checked).
+- A step's screenshot path that leads out of the run folder (`../`, an absolute path) is
+  not read, so it is never sent to the model.
+- Named placeholders (`{name}`, `${name}`) are a place for the model to look, not a
+  certain failure, and a placeholder inside quotes or a call (`printf("%d")`) counts as
+  neither. `localization-2`.
+- `shot --check localization:fr --language de` is refused: it names two languages.
+- `shot --check all` runs each check once on the picture (`colours`, not also
+  `colours:dark`).
+- A tappable card that holds faint text is the text's touch layer, not a cover, so the
+  text is measured.
+- A crash in one check keeps the others' results: they are printed, and the run still
+  exits 2.
+- The JSON examples say `"a11y_lens": "0.2.0"`.
+
 ## 0.1.0 (2026-12-08)
 
 First public version, created by Mayuresh Raut. It began as the accessibility part of

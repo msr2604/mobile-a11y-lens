@@ -12,7 +12,9 @@ from journey_core.screen import texts_of
 from a11y_lens.localization.review import VERSION, LocalizationReview, review
 from a11y_lens.module import (
     MINOR,
+    MODEL_FAILED,
     SERIOUS,
+    UNKNOWN,
     Finding,
     Module,
     Result,
@@ -61,7 +63,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             except LLMError as err:
                 if type(err) is not LLMError:
                     raise
-                skipped += 1
+                skipped += 1                     # counted as the model failing
                 continue
             cost += found.cost_usd
             tools.memo[memo] = found
@@ -71,8 +73,9 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     if halted is not None:
         findings.append(halted)
     if not reviewed and halted is None:
-        return not_checked("no screenshots to review"
-                           + (f"; {skipped} could not be reviewed" if skipped else ""))
+        return Result(UNKNOWN, "no screenshots to review"
+                      + (f"; {skipped} could not be reviewed" if skipped else ""),
+                      facts={MODEL_FAILED: skipped} if skipped else {})
     failing = len({f.where for f in findings if f.severity == SERIOUS})
     summary = (f"{failing} of {plural(reviewed, 'screen')} have problems in {language}" if failing
                else f"{plural(reviewed, 'screen')} reviewed in {language}, none fail")
@@ -82,7 +85,8 @@ def _judge(tools: Tools, walked: Walked) -> Result:
                   + (f"; {skipped} could not be reviewed" if skipped else "")
                   + ("" if reference else "; there was no light walk to compare with")
                   + cut_short(walked),
-                  tuple(findings), {"language": language, "screens": reviewed}, cost)
+                  tuple(findings), {**{"language": language, "screens": reviewed},
+                   **({MODEL_FAILED: skipped} if skipped else {})}, cost)
 
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:

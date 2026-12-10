@@ -163,7 +163,8 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         measured = ratio(ink, background)
         at = place[id(e)]
         one_line = "\n" not in e.text and len(e.text) <= LARGE_TEXT_CHARS
-        font = ink_height(box, background, ink) * scale / ink_share(e.text)
+        tall = ink_height(box, background, ink)
+        font = tall / lines(e.text, tall, box.width) * scale / ink_share(e.text)
         needed = LARGE if one_line and font >= LARGE_TEXT_POINTS else NORMAL
         # Beneath an open drawer, sheet or dialog the page may be under a shade, or may not
         # (a panel that draws none): code cannot tell. Text that is clear enough even so is
@@ -194,10 +195,25 @@ def ink_share(text: str) -> float:
     return (CAP_SHARE if tall else SMALL_SHARE) + (BELOW_SHARE if HANGS & set(latin) else 0.0)
 
 
+CHAR_WIDTH = 0.5                 # a letter is about half as wide as the text is tall
+
+
+def lines(text: str, tall: int, width: int) -> int:
+    """How many lines the text's ink (`tall` pixels from top to bottom, `width` wide) is
+    on: the fewest at which the text, at the size that many lines makes it, fits the width.
+    Small text wrapped onto two lines is as tall as large text on one: its size is a
+    line's, not the two together."""
+    for n in range(1, 6):
+        if len(" ".join(text.split())) * CHAR_WIDTH * tall / n <= n * max(1, width):
+            return n
+    return 6
+
+
 def covered(e: Element, later: list[Element]) -> bool:
     """Something drawn after `e` lies over its middle, and is not a part of it. A box of
     the same row that holds all of the text (the row made tappable, a see-through layer
-    for touches) is not taken for a cover: were it opaque, the text's own box would show
+    for touches) is not taken for a cover, nor is a tappable card that holds the text:
+    were it opaque, the text's own box would show
     almost no contrast, which is caught on its own. A panel much taller than the text (a
     sheet over the page) is."""
     cx, cy = e.center
@@ -205,9 +221,14 @@ def covered(e: Element, later: list[Element]) -> bool:
     for o in later:
         ox1, oy1, ox2, oy2 = o.bounds
         inside = ox1 >= x1 and oy1 >= y1 and ox2 <= x2 and oy2 <= y2
-        row = (ox1 <= x1 and oy1 <= y1 and ox2 >= x2 and oy2 >= y2
-               and oy2 - oy1 <= ROW_COVER * max(1, y2 - y1))
-        if not inside and not row and o.area > 0 and ox1 <= cx < ox2 and oy1 <= cy < oy2:
+        holds = ox1 <= x1 and oy1 <= y1 and ox2 >= x2 and oy2 >= y2
+        row = holds and oy2 - oy1 <= ROW_COVER * max(1, y2 - y1)
+        # a tappable card of any height whose own words hold this text, or a card in a
+        # list, is the layer that takes the touches for it: a sheet over the page is not
+        card = (holds and o.clickable and not o.text and not o.desc
+                and (o.in_list or (bool(e.text) and e.text in o.child_text)))
+        over = o.area > 0 and ox1 <= cx < ox2 and oy1 <= cy < oy2
+        if over and not inside and not row and not card:
             return True
     return False
 

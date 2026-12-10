@@ -24,6 +24,7 @@ from a11y_lens.colors.contrast import can_measure
 from a11y_lens.colors.review import NOT_LOOKED, VERSION, ColourReview, review
 from a11y_lens.module import (
     MINOR,
+    MODEL_FAILED,
     SERIOUS,
     Finding,
     Module,
@@ -81,6 +82,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
                            "the phone, then walk again")
     findings: list[Finding] = []
     cost, reviewed, skipped, texts, measured, parts = 0.0, 0, 0, 0, 0, 0
+    unanswered = 0                               # screens the model could not answer for
     failing: set[str] = set()                    # the screens with a serious finding
     looked = True
     for key, step in screens(walked):
@@ -88,15 +90,16 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         memo = ("colours", walked.walk, key,
                 signature(step.screen.elements) if step.screen else "")
         if memo not in tools.memo and step.picture is not None:
+            elements = step.screen.elements if step.screen else ()
+            per_pixel = step.screen.units_per_pixel if step.screen else None
             try:
-                found = review(tools.llm, step.picture(),
-                               step.screen.elements if step.screen else (), tools.platform,
-                               step.screen.units_per_pixel if step.screen else None)
+                found = review(tools.llm, step.picture(), elements, tools.platform, per_pixel)
             except LLMError as err:
                 if type(err) is not LLMError:
                     raise                        # a plan limit stops the whole command
-                skipped += 1                     # one screen failed: go on with the rest
-                continue
+                # the model failed on this screen: what code measures still counts
+                unanswered += 1
+                found = review(None, step.picture(), elements, tools.platform, per_pixel)
             cost += found.cost_usd
             tools.memo[memo] = found
         found = tools.memo[memo]
@@ -128,10 +131,14 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         summary += f"; contrast was measured on {measured} of {plural(texts, 'text')}"
     return Result(verdict_of(findings), summary
                   + (f"; {skipped} could not be reviewed" if skipped else "")
-                  + ("" if looked else f"; {NOT_LOOKED}")
+                  + (f"; the model could not answer for {plural(unanswered, 'screen')}, so "
+                     "only what code measured is judged there" if unanswered else
+                     "" if looked else f"; {NOT_LOOKED}")
                   + cut_short(walked),
                   tuple(findings), {"screens": reviewed, "texts": texts,
-                                    "texts_measured": measured, "parts_measured": parts}, cost)
+                                    "texts_measured": measured, "parts_measured": parts,
+                                    **({MODEL_FAILED: unanswered} if unanswered else {})},
+                  cost)
 
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:

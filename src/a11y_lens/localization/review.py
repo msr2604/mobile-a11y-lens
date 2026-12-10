@@ -26,13 +26,19 @@ from typing import Any
 from journey_core.llm import LLM, Request, ask_with_retry
 from journey_core.screen import Observation, texts_of
 
-from a11y_lens.localization.texts import leftovers, maybe_keys, right_to_left, same_as
+from a11y_lens.localization.texts import (
+    leftovers,
+    maybe_keys,
+    maybe_placeholders,
+    right_to_left,
+    same_as,
+)
 from a11y_lens.module import parse_seen
 
-VERSION = "localization-1"
+VERSION = "localization-2"
 PASSES, CHECK, FAILS = "passes", "check", "fails"
 KIND = ("untranslated", "mixed", "cut_off", "format", "not_mirrored", "garbled", "raw_key",
-        "other")
+        "placeholder", "other")
 # each text field a model gives, and its limit
 FIELDS = {"words": 200, "where": 160, "what": 300}
 MAX_LISTED = 60
@@ -59,6 +65,8 @@ order or an arrow that still points as it does left to right
 sure; do not report style
 - raw_key: the name of a text shown instead of the text itself (settings_title, \
 home.header.title). A web address, a file name or a user name is not one
+- placeholder: a placeholder nobody filled in, shown as it is ("Hello {name}"). Words \
+that tell the reader to type one ("Use {id} in the address") are not one
 
 You may get a list of texts that are word for word the same as in the app's first \
 language. Most are innocent: a name, a number, content, a word that is the same in both \
@@ -131,6 +139,7 @@ def review(llm: LLM, png: bytes, language: str, screen: Observation | None = Non
     raw = leftovers(texts)
     same = same_as(texts, reference)
     keys = maybe_keys(texts)
+    named = maybe_placeholders(texts)
     listed = "\n".join(f"- {t}" for t in texts[:MAX_LISTED])
     prompt = (f"The app was set to the language \"{language}\"."
               + (" It is written right to left: the screen should be mirrored."
@@ -144,6 +153,9 @@ def review(llm: LLM, png: bytes, language: str, screen: Observation | None = Non
               + ("\n\nShaped like the name of a text shown instead of the text (report as "
                  "raw_key only if it is one; a web address or a user name is not):\n"
                  + "\n".join(f"- {t}" for t in keys) if keys else "")
+              + ("\n\nHolding something like a placeholder (report as placeholder only if "
+                 "it is one nobody filled in; words that tell you to type one are not):\n"
+                 + "\n".join(f"- {t}" for t in named) if named else "")
               + "\n\nWhat on this screen is not properly in that language?")
     reply = ask_with_retry(llm, Request(system=SYSTEM, prompt=prompt, schema=SCHEMA,
                                         images=(png,)))

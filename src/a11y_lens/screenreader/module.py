@@ -74,6 +74,8 @@ def problems(findings: list[Finding]) -> str:
     out = plural(len(findings) - hints, "problem")
     return out + (f" and {plural(hints, 'hint')}" if hints else "")
 EMBEDDED = "web content"
+NO_LISTENING = ("no model listened, so only what code reads was judged (no name, too small, "
+                "the order)")
 # The ways a walk by ear can end that say the way was not found by ear: no progress, or
 # the feature was not found ("" is a walk from before the reason was kept). Any other
 # stop (the agent's own "other", an app error, another app in front) says nothing of it.
@@ -95,13 +97,13 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             continue
         views.append(StepView(screen=s.screen, kind=s.kind, target=s.target, name=s.name,
                               leads_to=leads_to))
-    replay = walk(tools.model(), walked.name, walked.goal, views, tools.platform)
-    if replay.verdict not in VERDICT:
-        return not_checked(replay.summary)
+    # without a model the code audit still runs: no name, too small, the order
+    replay = walk(tools.llm, walked.name, walked.goal, views, tools.platform)
+    # "misled" is the listener's pick, a model's judgement; the rest is read by code
     findings = [Finding(r.outcome, SEVERITY[r.outcome], f"step {r.number} · {r.screen}",
                         (f"needed “{r.wanted}”" if r.wanted else "the control that was used")
                         + (f", chose “{r.picked}”" if r.picked else "")
-                        + (f": {r.why}" if r.why else ""))
+                        + (f": {r.why}" if r.why else ""), by_model=r.outcome == "misled")
                 for r in replay.steps if r.outcome in SEVERITY]
     seen: set[tuple[str, str, int]] = set()
     for r in replay.steps:                       # what else is wrong on the screens on the way
@@ -109,7 +111,9 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             if (r.screen, f.kind, f.index) not in seen:
                 seen.add((r.screen, f.kind, f.index))
                 findings.append(Finding(f.kind, severity_of(f), r.screen, f.detail))
-    verdict = VERDICT[replay.verdict]
+    if replay.verdict not in VERDICT and not findings:
+        return not_checked(replay.summary + ("" if tools.llm else f"; {NO_LISTENING}"))
+    verdict = VERDICT.get(replay.verdict, PASSES)
     if any(f.severity in (BLOCKS, SERIOUS) for f in findings):
         verdict = FAILS              # a control with no name fails, even off the route
     unsure = any(r.outcome == UNSURE for r in replay.steps)
@@ -118,7 +122,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     judged = [r for r in replay.steps if r.outcome not in (SKIPPED, UNSURE)]
     web = len({r.screen for r in replay.steps if r.not_judged})
     summary = replay.summary + (f"; {EMBEDDED} on {web} of its screens was not judged"
-                                if web else "")
+                                if web else "") + ("" if tools.llm else f"; {NO_LISTENING}")
     return Result(verdict, summary, tuple(findings),
                   {"steps": len(judged), "found": sum(r.outcome == "found" for r in judged)},
                   replay.cost_usd)
@@ -143,7 +147,8 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
             findings.append(Finding("lost", MINOR, shot.name,
                                     f"by ear, the listener found nothing that leads to "
                                     f"“{want}”"
-                                    + (f": {pick.trouble}" if pick.trouble else "")))
+                                    + (f": {pick.trouble}" if pick.trouble else ""),
+                                    by_model=True))
         summary += f". By ear, to get to “{want}”: " + (f"“{pick.heard}”" if pick.heard
                                                        else "nothing fits")
     verdict = FAILS if any(f.severity in (BLOCKS, SERIOUS) for f in findings) else (
@@ -180,7 +185,7 @@ def _judge_by_ear(tools: Tools, walked: Walked) -> Result:
 READER = Module(
     key="reader", label="Screen reader, replayed",
     about="Each step of the walk, judged by ear: only what a screen reader says.",
-    who="blind people", judge=_judge, judge_shot=_judge_shot,
+    who="blind people", judge=_judge, judge_shot=_judge_shot, alone=True,
     # a control with no name has no name to be told (4.1.2); only a picture or an icon
     # with none also lacks a text alternative (1.1.1): a switch or a text field is not
     # non-text content. A reading order that jumps is filed once, under 1.3.2: whether it

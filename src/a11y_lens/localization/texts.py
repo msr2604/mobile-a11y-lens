@@ -3,7 +3,11 @@
 Two things, both without a model:
 
 - `leftovers(texts)`: text that was never meant to be shown: a format placeholder that
-  was not filled in ("%s", "%1$d", "{0}", "{name}"). These are certain.
+  was not filled in ("%s", "%1$d", "{0}", "@string/x"). These are certain.
+- `maybe_placeholders(texts)`: a named one ("{name}", "${name}"), which may also be what
+  the app means to show ("Use {id} in the address"): a place to look.
+  A placeholder written inside quotes or a call (`printf("%d")`) is code shown as content,
+  and counts as neither.
 - `maybe_keys(texts)`: texts that look like the key of a string shown instead of the
   string ("settings_title", "home.header.title"). A web address, a file name or a user
   name looks the same ("en.wikipedia.org", "john_doe"), so these are places to look.
@@ -22,24 +26,39 @@ import re
 PLACEHOLDER = re.compile(
     r"(?<![\w%])%(\d+\$)?[sd@f](?![A-Za-z0-9])"   # %s  %1$s  %d  %@
     r"|\{\d+\}"                          # {0}
-    r"|\{\{?[a-z][A-Za-z0-9_]+\}?\}"     # {name}  {{name}}
-    r"|@string/\w+"                      # @string/app_name
+    r"|@string/\w+")                     # @string/app_name
+NAMED = re.compile(
+    r"\{\{?[a-z][A-Za-z0-9_]+\}?\}"       # {name}  {{name}}
     r"|\$\{[A-Za-z_]\w*\}")              # ${name}
+# code written out on a screen: a quoted string, `code`, or a call's arguments
+QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|`[^`]*`|\b\w+\([^()]*\)")
 KEY = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+){1,}|[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*){2,}")
 WORD = re.compile(r"[^\W\d_]{3,}")       # three letters or more, in any script
 RTL = frozenset({"ar", "he", "iw", "fa", "ur", "ps", "sd", "yi", "dv", "ckb", "ug"})
 MAX_SAME = 25
 
 
+def _prose(text: str) -> str:
+    return QUOTED.sub(" ", text)
+
+
 def leftovers(texts: list[str]) -> list[tuple[str, str]]:
     """(kind, the text) for each text that shows a placeholder nobody filled in."""
-    return [("placeholder", text) for text in texts if PLACEHOLDER.search(text)]
+    return [("placeholder", text) for text in texts if PLACEHOLDER.search(_prose(text))]
+
+
+def maybe_placeholders(texts: list[str]) -> list[str]:
+    """The texts that show a named placeholder ("{name}"): one nobody filled in, or words
+    about one. A person or a model has to look."""
+    return [t for t in texts if NAMED.search(_prose(t))
+            and not PLACEHOLDER.search(_prose(t))][:MAX_SAME]
 
 
 def maybe_keys(texts: list[str]) -> list[str]:
     """The texts shaped like a string's key. Shape alone does not tell a key from a web
     address or a user name: a person or a model has to look."""
-    return [t for t in texts if KEY.fullmatch(t.strip()) and not PLACEHOLDER.search(t)][:MAX_SAME]
+    return [t for t in texts if KEY.fullmatch(t.strip())
+            and not PLACEHOLDER.search(t) and not NAMED.search(t)][:MAX_SAME]
 
 
 def same_as(texts: list[str], reference: set[str] | frozenset[str]) -> list[str]:

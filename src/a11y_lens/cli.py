@@ -6,7 +6,7 @@
 
 Every command answers in the same shape. With `--json`:
 
-    {"a11y_lens": "0.1.0",
+    {"a11y_lens": "0.2.0",
      "input":   {"kind": "shot" | "walk", ...what was judged},
      "results": {"colours": {"module": "colours", "label": ..., "walk": ..., "version": ...,
                              "verdict": ..., "summary": ..., "findings": [...],
@@ -60,6 +60,7 @@ from a11y_lens.module import (
     CHECK,
     FAILS,
     LIGHT,
+    MODEL_FAILED,
     UNKNOWN,
     NoModelError,
     Result,
@@ -97,6 +98,7 @@ class Runner:
     def __init__(self) -> None:
         self.model_failed = False
         self.limit = ""
+        self.crashed = ""                        # the first check that crashed, and how
 
     def run(self, p: Pick, judge: Callable[[], Result]) -> Result:
         if self.limit and p.module.uses_model:
@@ -111,6 +113,12 @@ class Runner:
         except LLMError as err:
             self.model_failed = True
             return not_checked(f"the model could not answer: {err}")
+        except (JourneyError, ValueError, OSError):
+            raise                                # bad input: the command stops, exit 2
+        except Exception as err:                 # a bug in one check: the others still count
+            self.crashed = self.crashed or f"{p.key} ({type(err).__name__}: {err})"
+            return not_checked(f"this check could not finish ({type(err).__name__}: {err}); "
+                               "this is a bug: please report it")
 
 
 def main(argv: Sequence[str] | None = None, make_llm: MakeLLM = claude_code) -> int:
@@ -208,6 +216,11 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM) -> int:
     chosen = shot_picks(args.check, args.language)
     if args.want and args.no_model:
         raise ConfigError("--want asks the model to listen, and --no-model was given")
+    for p in chosen:
+        named = p.options.get("language", "")
+        if named and args.language and named != args.language:
+            raise ConfigError(f"{p.key} and --language {args.language} name two languages: "
+                              "give one")
     keys = {p.module.key for p in chosen}
     for flag, value, used_by in (("--want", args.want, "reader"),
                                  ("--language", args.language, "localization")):
@@ -242,7 +255,12 @@ def shot_picks(text: str, language: str = "") -> list[Pick]:
     if language:
         text = ",".join("localization:" + language if n.strip() == "localization" else n
                         for n in text.split(","))
-    return picks(text)
+    # one picture is judged the same whichever walk it is from: a check is run on it once
+    # (colours, not colours and colours:dark), unless the walk carries a value (a language)
+    once: dict[str, Pick] = {}
+    for p in picks(text):
+        once.setdefault(p.key if "=" in p.walk else p.module.key, p)
+    return list(once.values())
 
 
 def _one_shot(p: Pick, tools: Tools, shot: Shot) -> Result:
@@ -270,6 +288,8 @@ def _walk(args: argparse.Namespace, make_llm: MakeLLM) -> int:
     args.platform = args.platform or platform_of(run) or "android"
     kind = walk_of(run)
     chosen = walk_picks(args.check, kind)
+    if not chosen:
+        print(f"a11y-lens: no check judges a {_walk_name(kind)} walk", file=sys.stderr)
     ended = {"status": args.ended} if args.ended else None
     walked = read_walked(run, args.journey, ended=ended)       # read once; each check is
     tools = _tools(args, make_llm, [p for p in chosen if p.walk == kind])   # told its walk
@@ -337,13 +357,17 @@ def _report(args: argparse.Namespace, about: dict[str, Any],
                          indent=2, ensure_ascii=False))
     else:
         print(human(about, {k: r for k, (_, r) in results.items()}))
+    if runner.crashed:                           # never exit 1, "a check failed", on a crash
+        print(f"a11y-lens: could not finish {runner.crashed}. If the input is sound, this "
+              "is a bug: please report it", file=sys.stderr)
+        return BAD_INPUT
     failing = (FAILS, CHECK) if args.strict else (FAILS,)
     if any(gate(r, args.model_fails) in failing for _, r in results.values()):
         return FAILED
-    if results and all(r.verdict == UNKNOWN for _, r in results.values()):
+    if all(r.verdict == UNKNOWN for _, r in results.values()):    # none run is none judged
         print(f"a11y-lens: {NOTHING_JUDGED}", file=sys.stderr)
         return NO_ANSWER
-    if runner.model_failed:
+    if runner.model_failed or any(r.facts.get(MODEL_FAILED) for _, r in results.values()):
         print("a11y-lens: the model could not answer for every check: see \"not checked\"",
               file=sys.stderr)
         return NO_ANSWER
@@ -355,6 +379,8 @@ def gate(result: Result, model_fails: bool) -> str:
     the verdict of its findings that code measured or read."""
     if model_fails or not result.findings:
         return result.verdict
+    if verdict_of(result.findings) != result.verdict:
+        return result.verdict            # set by more than its findings (a step not checked)
     return verdict_of(result.findings, models_count=False)
 
 

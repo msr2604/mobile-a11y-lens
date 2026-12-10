@@ -113,7 +113,7 @@ def read_walked(run: RunSpace, journey_id: str, walk: str = LIGHT,
 def _step(run: RunSpace, s: dict[str, Any], probed: dict[str, dict[str, Any]]) -> Step:
     """One step as the walk saw it, with what it did."""
     screen = read_tree(run, str(s.get("tree", "")))
-    shot = run.root / str(s["shot"]) if s.get("shot") else None
+    shot = inside(run.root, str(s.get("shot") or ""))
     return Step(
         name=str(s.get("screen", "")), screen=screen,
         picture=shot.read_bytes if shot is not None and shot.is_file() else None,
@@ -121,6 +121,16 @@ def _step(run: RunSpace, s: dict[str, Any], probed: dict[str, dict[str, Any]]) -
         action=str(s.get("action", "")), done=bool(s.get("done")),
         text=typed(s), submit=submitted(s), direction=direction(s),
         replayed=bool(s.get("replayed")), probed=_probes(run, s, screen, probed))
+
+
+def inside(root: Path, file: str) -> Path | None:
+    """`file` in the run folder, or None for a path that leads out of it (`../`, an absolute
+    path, a link): a screenshot named in a step log is never read from elsewhere, nor sent
+    to the model."""
+    if not file:
+        return None
+    path = (root / file).resolve()
+    return path if path.is_relative_to(root.resolve()) else None
 
 
 def whole(value: Any, default: int) -> int:

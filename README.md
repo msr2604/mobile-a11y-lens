@@ -57,8 +57,9 @@ a11y-lens shot home.png --check colours,words
 a11y-lens shot big.png --check layout
 a11y-lens shot accueil.png --language fr
 
-# no model at all: only what code can tell (colours still measures contrast);
-# a check that can do nothing without a model says "not checked"
+# no model at all: only what code can tell (colours still measures contrast, the reader
+# still finds controls with no name); a check that can do nothing without a model says
+# "not checked"
 a11y-lens shot home.png --screen home.json --no-model
 
 # one journey from a walk's run folder: the checks for that kind of walk run
@@ -91,8 +92,8 @@ The exit code, for CI:
 |---|---|
 | 0 | nothing failed |
 | 1 | something code measured or read fails (with `--strict`, also "check": a place someone should look) |
-| 2 | the input was wrong or could not be read (a damaged run folder, an unreadable file), with the reason on stderr. A crash is never 1 |
-| 3 | nothing failed, but the model could not answer for some check (not signed in, a plan limit, a time-out), or no check could judge anything at all. Those checks say "not checked" |
+| 2 | the input was wrong or could not be read (a damaged run folder, an unreadable file), with the reason on stderr. A crash is never 1: the checks that finished are still printed |
+| 3 | nothing failed, but the model could not answer for some check or some screen (not signed in, a plan limit, a time-out), or no check could judge anything at all. What code measured on those screens still counts |
 
 What a model judged is printed with "(model)" and kept in the JSON (`"by_model": true`),
 and the check's verdict counts it, but it does not make the exit code 1: the same
@@ -138,7 +139,7 @@ the same journey, which localization compares with; it judges without it and say
 
 ```json
 {
-  "a11y_lens": "0.1.0",
+  "a11y_lens": "0.2.0",
   "input": {"kind": "shot", "picture": "home.png", "screen": "home.json", "platform": "android"},
   "results": {
     "keys": {

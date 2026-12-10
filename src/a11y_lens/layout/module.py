@@ -14,7 +14,9 @@ from journey_core.screen import signature
 from a11y_lens.layout.review import VERSION, LayoutReview, review
 from a11y_lens.module import (
     MINOR,
+    MODEL_FAILED,
     SERIOUS,
+    UNKNOWN,
     Finding,
     Module,
     Result,
@@ -22,7 +24,6 @@ from a11y_lens.module import (
     Tools,
     Walked,
     cut_short,
-    not_checked,
     plural,
     screens,
     stuck,
@@ -69,7 +70,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             except LLMError as err:
                 if type(err) is not LLMError:
                     raise
-                skipped += 1
+                skipped += 1                     # counted as the model failing
                 continue
             cost += found.cost_usd
             tools.memo[memo] = found
@@ -80,8 +81,9 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     if halted is not None:
         findings.append(halted)
     if not reviewed and halted is None:
-        return not_checked("no screenshots to review"
-                           + (f"; {skipped} could not be reviewed" if skipped else ""))
+        return Result(UNKNOWN, "no screenshots to review"
+                      + (f"; {skipped} could not be reviewed" if skipped else ""),
+                      facts={MODEL_FAILED: skipped} if skipped else {})
     failing = len({f.where for f in findings if f.severity == SERIOUS})
     summary = (f"{failing} of {plural(reviewed, 'screen')} fail with the largest text" if failing
                else f"{plural(reviewed, 'screen')} reviewed with the largest text, none fail")
@@ -90,7 +92,8 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     return Result(verdict_of(findings), summary
                   + (f"; {skipped} could not be reviewed" if skipped else "")
                   + cut_short(walked),
-                  tuple(findings), {"screens": reviewed}, cost)
+                  tuple(findings), {**{"screens": reviewed},
+                   **({MODEL_FAILED: skipped} if skipped else {})}, cost)
 
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:

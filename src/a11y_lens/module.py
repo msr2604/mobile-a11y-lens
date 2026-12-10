@@ -41,6 +41,9 @@ PASSES, CHECK, FAILS, UNKNOWN = "passes", "check", "fails", "not checked"
 # How much a finding matters. "blocks" and "serious" fail; "minor" asks for a look;
 # a "hint" is a place to look that nothing is counted against.
 BLOCKS, SERIOUS, MINOR, HINT = "blocks", "serious", "minor", "hint"
+# a fact a result keeps when the model could not answer for some of what it judged: the
+# rest was judged, and whatever runs it says the answer is not whole
+MODEL_FAILED = "model_failed"
 LIGHT = "light"                  # the ordinary walk: by sight, phone and app in light mode
 
 
