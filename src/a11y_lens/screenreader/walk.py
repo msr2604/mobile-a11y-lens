@@ -151,6 +151,10 @@ def find(llm: LLM, screen: Observation, want: str, doing: str = "",
 
 NOT_LISTENED = "no model was given to listen for it"
 NOT_ANSWERED = "the model could not answer for it"
+# A failing call can take two tries of ten minutes each. After this many steps in a row
+# that the model failed on, it is not asked again for the rest of the journey.
+GIVE_UP_AFTER = 3
+NOT_ASKED = f"the model was not asked: it had failed on {GIVE_UP_AFTER} steps in a row"
 
 
 def walk(llm: LLM | None, name: str, goal: str, steps: list[StepView],
@@ -158,24 +162,35 @@ def walk(llm: LLM | None, name: str, goal: str, steps: list[StepView],
     """The walk-through by ear of one journey. With no model (`llm` None), only what code
     reads is judged: each step whose control has no name or is not a stop; the listening
     is not done, and those steps are not checked. The same holds for a step the model
-    fails on: it is not checked, and `unanswered` counts it."""
+    fails on: it is not checked, and `unanswered` counts it. After GIVE_UP_AFTER such
+    steps in a row the model is not asked again: the steps left are read by code, not
+    checked by ear, counted in `unanswered` too, and the summary says so."""
     results: list[StepResult] = []
-    cost, unanswered = 0.0, 0
+    cost, unanswered, in_a_row, not_asked = 0.0, 0, 0, 0
     doing = f"{name}: {goal}" if goal else name
     for number, step in enumerate(steps, 1):
-        try:
-            result, spent = _step(llm, number, step, doing, platform)
-        except LLMError as err:
-            if type(err) is not LLMError:
-                raise                            # a plan limit stops the whole command
-            # the model failed on this step: what code reads there still counts
-            unanswered += 1
-            result, spent = _step(None, number, step, doing, platform)
-            result = replace(result, why=NOT_ANSWERED)
+        result, spent = _step(None, number, step, doing, platform)     # what code reads
+        if llm is not None and result.why == NOT_LISTENED:             # the rest is by ear
+            if in_a_row >= GIVE_UP_AFTER:
+                unanswered, not_asked = unanswered + 1, not_asked + 1
+                result = replace(result, why=NOT_ASKED)
+            else:
+                try:
+                    result, spent = _step(llm, number, step, doing, platform)
+                    in_a_row = 0
+                except LLMError as err:
+                    if type(err) is not LLMError:
+                        raise                    # a plan limit stops the whole command
+                    # the model failed on this step: what code reads there still counts
+                    unanswered, in_a_row = unanswered + 1, in_a_row + 1
+                    result = replace(result, why=NOT_ANSWERED)
         cost += spent
         results.append(result)
-    return JourneyWalk(*_verdict(results), steps=results, cost_usd=cost,
-                       unanswered=unanswered)
+    verdict, summary = _verdict(results)
+    if not_asked:
+        summary += (f"; the model failed on {GIVE_UP_AFTER} steps in a row, so it was not "
+                    f"asked for the {plural(not_asked, 'step')} after them")
+    return JourneyWalk(verdict, summary, steps=results, cost_usd=cost, unanswered=unanswered)
 
 
 def _step(llm: LLM | None, number: int, step: StepView, doing: str, platform: PlatformProfile

@@ -11,7 +11,8 @@ habits of its UI toolkits (Jetpack Compose's outer box, below).
 Simplifications, stated plainly: the order is the order of the elements as the system
 lists them (which is how both screen readers move by default), and custom accessibility
 actions, headings and live regions are not modelled. Measured against TalkBack on 20
-recorded screens (tests/data/talkback), it makes 249 of TalkBack's 250 stops, in order;
+recorded screens (tests/data/talkback), the ones it was adjusted on, it makes 249 of
+TalkBack's 250 stops, in order;
 the screen reader's README says what it does not model.
 """
 

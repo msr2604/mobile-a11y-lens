@@ -109,7 +109,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         looked = looked and found.looked
         reviewed += 1
         texts += len(found.measured)
-        measured += sum(1 for m in found.measured if not (m.over_picture or m.hidden))
+        measured += sum(1 for m in found.measured if m.measured)
         parts += len(found.parts)
         mine = findings_of(found, step.name)
         if any(f.severity == SERIOUS for f in mine):
@@ -144,19 +144,33 @@ def _judge(tools: Tools, walked: Walked) -> Result:
 def _judge_shot(tools: Tools, shot: Shot) -> Result:
     if not can_measure():
         return not_checked(NEEDS_PILLOW)
-    found = review(tools.llm, shot.png, shot.screen.elements if shot.screen else (),
-                   tools.platform, shot.screen.units_per_pixel if shot.screen else None)
+    elements = shot.screen.elements if shot.screen else ()
+    per_pixel = shot.screen.units_per_pixel if shot.screen else None
+    unanswered = False
+    try:
+        found = review(tools.llm, shot.png, elements, tools.platform, per_pixel)
+    except LLMError as err:
+        if type(err) is not LLMError:
+            raise                                # a plan limit stops the whole command
+        # the model failed: what code measures still counts
+        found = review(None, shot.png, elements, tools.platform, per_pixel)
+        if found.unreadable or not (found.measured or found.parts):
+            raise                                # nothing was measured either: not checked
+        unanswered = True
     if found.unreadable:
         return not_checked(found.summary)
     if not found.looked and not found.measured and not found.parts:
         return not_checked(NOTHING_MEASURED)
     findings = findings_of(found, shot.name)
-    measured = sum(1 for m in found.measured if not (m.over_picture or m.hidden))
+    measured = sum(1 for m in found.measured if m.measured)
     return Result(verdict_of(findings),
-                  found.summary + ("" if found.looked else f"; {NOT_LOOKED}"), tuple(findings),
+                  found.summary + ("; the model could not answer, so only what code measured "
+                                   "is judged" if unanswered else
+                                   "" if found.looked else f"; {NOT_LOOKED}"), tuple(findings),
                   {"texts": len(found.measured), "texts_measured": measured,
                    "parts_measured": len(found.parts), "views": list(found.views),
-                   "notes": list(found.notes)}, found.cost_usd)
+                   "notes": list(found.notes), **({MODEL_FAILED: 1} if unanswered else {})},
+                  found.cost_usd)
 
 
 COLOURS = Module(

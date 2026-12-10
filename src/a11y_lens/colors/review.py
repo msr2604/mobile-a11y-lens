@@ -116,7 +116,8 @@ class Seen:
 class ColourReview:
     verdict: str                 # no problem found, check, fails
     summary: str
-    measured: list[TextContrast] = field(default_factory=list)   # every text that was measured
+    measured: list[TextContrast] = field(default_factory=list)   # every text that was looked
+    #                              at; one over a picture or hidden says `measured` False
     parts: list[PartContrast] = field(default_factory=list)      # every icon and field
     seen: list[Seen] = field(default_factory=list)
     views: tuple[str, ...] = ()  # the colour-vision views the model was shown
@@ -128,7 +129,7 @@ class ColourReview:
 
     @property
     def failed(self) -> list[TextContrast]:
-        return [m for m in self.measured if not m.passes]
+        return [m for m in self.measured if m.passes is False]
 
     @property
     def failed_parts(self) -> list[PartContrast]:
@@ -136,7 +137,8 @@ class ColourReview:
 
     def to_dict(self) -> dict[str, Any]:
         return {"verdict": self.verdict, "summary": self.summary, "version": self.version,
-                "texts_measured": len(self.measured),
+                "texts": len(self.measured),
+                "texts_measured": sum(1 for m in self.measured if m.measured),
                 "contrast_failures": [m.to_dict() for m in self.failed],
                 "over_picture": [m.to_dict() for m in self.measured if m.over_picture],
                 "not_seen": [m.text for m in self.measured if m.hidden],
@@ -179,7 +181,7 @@ def review(llm: LLM | None, png: bytes,
     if not views:
         notes.append("the colour-vision views could not be made (Pillow is not installed); "
                      "the model saw the original only")
-    failed = [m for m in measured if not m.passes][:MAX_MEASURED_SHOWN]
+    failed = [m for m in measured if m.passes is False][:MAX_MEASURED_SHOWN]
     lines = [f'- "{m.text}": {m.ratio} to 1 ({m.text_colour} on {m.background}), needs '
              f"{m.needed}" for m in failed]
     weak = [f"- {p.kind} \"{p.name}\": {p.ratio} to 1 ({p.colour} against {p.background}), "
@@ -215,18 +217,20 @@ def review(llm: LLM | None, png: bytes,
 
 
 def _measured_summary(measured: list[TextContrast], parts: list[PartContrast]) -> str:
-    failed = sum(1 for m in measured if not m.passes)
+    failed = sum(1 for m in measured if m.passes is False)
     weak = sum(1 for p in parts if not p.passes)
     if not measured and not parts:
         return "nothing could be measured"
-    return (f"measured {len(measured)} texts and {len(parts)} icons or fields: "
+    # a text over a picture or hidden in its box is listed, not measured
+    done = sum(1 for m in measured if m.measured)
+    return (f"measured {done} of {len(measured)} texts and {len(parts)} icons or fields: "
             f"{failed} texts and {weak} parts under the contrast rule")
 
 
 def _verdict(measured: list[TextContrast], seen: list[Seen],
              parts: list[PartContrast] | None = None) -> str:
     weak = [p for p in parts or [] if not p.passes]
-    if (any(not m.passes for m in measured) or any(p.kind == "icon" for p in weak)
+    if (any(m.passes is False for m in measured) or any(p.kind == "icon" for p in weak)
             or any(s.severity == "serious" for s in seen)):
         return FAILS
     return CHECK if seen or weak else PASSES

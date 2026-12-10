@@ -27,7 +27,7 @@ screen = screen_from_dict(json.load(open("shots/0003.json")))   # a screen a wal
 
 png = Path("shots/0003.png").read_bytes()
 for text in measure(png, screen.elements):
-    if not text.passes:
+    if text.passes is False:      # None: not measured (over a picture, or hidden in its box)
         print(text.text, text.ratio, "needs", text.needed)   # WCAG contrast, from the pixels
 for part in measure_parts(png, screen.elements):                # icons and text fields
     if not part.passes:

@@ -99,14 +99,20 @@ class TextContrast:
     text: str
     ratio: float             # 0.0 when the text is over a picture
     needed: float
-    passes: bool
+    passes: bool | None      # the ratio met the rule; None when it was not measured
     text_colour: str         # "#rrggbb"
     background: str
     over_picture: bool = False
     hidden: bool = False     # almost no contrast in its box: covered, or too faint to see
 
+    @property
+    def measured(self) -> bool:
+        """Its contrast was measured. False for text over a picture or hidden in its box:
+        nothing is said about such a text, so `passes` is None."""
+        return not (self.over_picture or self.hidden)
+
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {**asdict(self), "measured": self.measured}
 
 
 def can_measure() -> bool:
@@ -117,9 +123,11 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
             points_per_pixel: float | None = None,
             platform: PlatformProfile = ANDROID,
             notes: list[str] | None = None) -> list[TextContrast]:
-    """The contrast of every piece of text on the screen, lowest first. Empty when Pillow
-    is not installed or the picture cannot be read. What could not be measured is said in
-    `notes`, when given: a picture that could not be read, texts past MAX_BOXES."""
+    """The contrast of every piece of text on the screen, lowest first. A text over a
+    picture or hidden in its box is listed but not measured: its `passes` is None and its
+    `measured` False. Empty when Pillow is not installed or the picture cannot be read.
+    What could not be measured is said in `notes`, when given: a picture that could not
+    be read, texts past MAX_BOXES."""
     said = notes if notes is not None else []
     if not can_measure() or not png:
         return []
@@ -156,7 +164,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         background = colours[0][1]
         text = " ".join(e.text.split())[:60]
         if len(colours) > BUSY_COLOURS:
-            found.append(TextContrast(e.index, text, 0.0, NORMAL, True, "", hex_of(background),
+            found.append(TextContrast(e.index, text, 0.0, NORMAL, None, "", hex_of(background),
                                       over_picture=True))
             continue
         ink = ink_of(colours_of(letters_of(box, background)), background)
@@ -171,7 +179,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         # measured as ever; text that is not is handed on, never failed for a shade.
         shaded = at in under and measured < needed
         if measured < HIDDEN or shaded or covered(e, listed[at + 1:]):
-            found.append(TextContrast(e.index, text, shown(measured), NORMAL, True, hex_of(ink),
+            found.append(TextContrast(e.index, text, shown(measured), NORMAL, None, hex_of(ink),
                                       hex_of(background), hidden=True))
             continue
         found.append(TextContrast(e.index, text, shown(measured), needed, measured >= needed,

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from journey_core.imaging import brightness, theme_of
-from journey_core.llm import Request
+from journey_core.llm import LLMError, Request
 from journey_core.screen import Element, Observation
 from journey_core.testing import FakeLLM, el
 
@@ -13,7 +13,7 @@ from a11y_lens.colors import KINDS, luminance, measure, measure_parts, ratio, re
 from a11y_lens.colors.contrast import beneath, ink_share, on_top, shown
 from a11y_lens.colors.module import COLOURS, findings_of
 from a11y_lens.colors.vision import MATRICES
-from a11y_lens.module import Step, Tools, Walked
+from a11y_lens.module import MODEL_FAILED, Shot, Step, Tools, Walked
 
 
 def test_the_contrast_ratio_is_wcags() -> None:
@@ -115,7 +115,7 @@ def test_text_with_something_drawn_over_it_is_not_measured_as_its_own() -> None:
     alone = measure(png, [under], points_per_pixel=1.0)
     assert [(m.hidden, m.passes) for m in alone] == [(False, False)]
     beneath = measure(png, [under, sheet], points_per_pixel=1.0)
-    assert [(m.hidden, m.passes) for m in beneath] == [(True, True)]   # handed on, not failed
+    assert [(m.hidden, m.passes) for m in beneath] == [(True, None)]   # handed on, not failed
 
 
 def test_red_and_green_merge_for_green_weak_vision_and_grey_has_no_colour() -> None:
@@ -232,7 +232,7 @@ def test_text_with_almost_no_contrast_is_handed_on_not_failed() -> None:
     png = picture((32, 32, 32), [((20, 100, 380, 140), (40, 40, 48))])     # 1.1 to 1: a panel
     covered = [el(0, "Language", clickable=False, bounds=(20, 100, 380, 140))]
     found = measure(png, covered, points_per_pixel=1.0)
-    assert [(m.hidden, m.passes) for m in found] == [(True, True)]
+    assert [(m.hidden, m.passes) for m in found] == [(True, None)]
     seen: list[Request] = []
     result = review(reviewer([], seen), png, covered)
     assert result.failed == []
@@ -295,6 +295,51 @@ def test_the_summary_says_how_many_texts_had_their_contrast_measured() -> None:
     result = COLOURS.judge(Tools(reviewer([], [])), walked)
     assert "contrast was measured on 1 of 2 texts" in result.summary
     assert (result.facts["texts"], result.facts["texts_measured"]) == (2, 1)
+
+
+def test_a_text_that_was_not_measured_claims_nothing() -> None:
+    """A text hidden in its box or over a picture is listed, not measured: it must not
+    read as a pass, in Python or in JSON, and the counts say how many were measured."""
+    png = picture((255, 255, 255), [((20, 100, 380, 140), (0, 0, 0)),
+                                    ((20, 300, 380, 340), (225, 225, 225))])
+    shown = Observation(png=png, elements=(
+        el(0, "Clear text", clickable=False, bounds=(20, 100, 380, 140)),
+        el(1, "Faded out", clickable=False, bounds=(20, 300, 380, 340))),
+        foreground="com.example", size=(400, 800), units_per_pixel=1.0)
+    by_text = {m.text: m for m in measure(png, shown.elements, points_per_pixel=1.0)}
+    clear, faded = by_text["Clear text"], by_text["Faded out"]
+    assert (clear.measured, clear.passes) == (True, True)
+    assert (faded.measured, faded.passes) == (False, None)
+    assert (faded.to_dict()["measured"], faded.to_dict()["passes"]) == (False, None)
+    found = review(None, png, shown.elements, units_per_pixel=1.0)
+    assert found.failed == []                            # not measured is not failed either
+    assert (found.to_dict()["texts"], found.to_dict()["texts_measured"]) == (2, 1)
+    assert COLOURS.judge_shot is not None
+    result = COLOURS.judge_shot(Tools(), Shot(png=png, screen=shown))
+    assert result.summary.startswith("measured 1 of 2 texts")
+    assert (result.facts["texts"], result.facts["texts_measured"]) == (2, 1)
+
+
+def test_a_model_failure_on_one_screenshot_keeps_the_measured_contrast() -> None:
+    """With no model the faint text fails; a model that fails must not give less."""
+    box = (20, 100, 380, 140)
+    png = picture((255, 255, 255), [(box, (150, 150, 150))])              # 2.9 to 1
+    shown = Observation(png=png, elements=(el(0, "Some words", clickable=False, bounds=box),),
+                        foreground="com.example", size=(400, 800), units_per_pixel=1.0)
+
+    def times_out(request: Request) -> dict[str, Any]:
+        raise LLMError("timed out")
+
+    assert COLOURS.judge_shot is not None
+    alone = COLOURS.judge_shot(Tools(), Shot(png=png, screen=shown))
+    failed = COLOURS.judge_shot(Tools(FakeLLM(times_out)), Shot(png=png, screen=shown))
+    assert (alone.verdict, failed.verdict) == ("fails", "fails")
+    assert [f.kind for f in failed.findings] == ["contrast"]
+    assert failed.facts[MODEL_FAILED] == 1
+    assert "the model could not answer" in failed.summary
+    # nothing to measure and no answer: the failure is passed on, so it reads "not checked"
+    with pytest.raises(LLMError):
+        COLOURS.judge_shot(Tools(FakeLLM(times_out)), Shot(png=png))
 
 
 def test_a_review_is_used_again_only_for_a_screen_with_the_same_words() -> None:
@@ -546,7 +591,7 @@ def sheet_screen() -> tuple[bytes, list[Element]]:
 def test_only_the_open_sheet_is_measured_and_the_page_beneath_is_handed_on() -> None:
     png, elements = sheet_screen()
     found = {m.text: m for m in measure(png, elements, points_per_pixel=1.0)}
-    assert (found["Page text"].hidden, found["Page text"].passes) == (True, True)
+    assert (found["Page text"].hidden, found["Page text"].passes) == (True, None)
     assert (found["Sheet text"].hidden, found["Sheet text"].passes) == (False, False)
     page, _, _, text = elements
     alone = measure(png, [page, text], points_per_pixel=1.0)     # no sheet: both measured
@@ -610,7 +655,7 @@ def test_clear_text_beside_an_open_panel_is_still_measured_and_only_a_fail_is_he
     found = {m.text: m for m in measure(out.getvalue(), [clear, faint, sheet],
                                         points_per_pixel=1.0)}
     assert (found["Clear page text"].hidden, found["Clear page text"].passes) == (False, True)
-    assert (found["Faint page text"].hidden, found["Faint page text"].passes) == (True, True)
+    assert (found["Faint page text"].hidden, found["Faint page text"].passes) == (True, None)
 
 
 def test_a_two_pane_screen_is_not_taken_for_an_open_drawer() -> None:

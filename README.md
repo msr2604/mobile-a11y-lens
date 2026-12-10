@@ -23,11 +23,11 @@ pictures and the data saved with them. Free and open source, made by Mayuresh Ra
 
 | Check | Who it helps | What it asks | Model |
 |---|---|---|---|
-| `reader` | blind people | What would a screen reader say on each screen, and could you get through the journey by ear alone? | for the by-ear replay; the audit is code |
-| `by-ear` (opt-in) | blind people | Walked again with no picture at all, only what a screen reader says: does it get there? | yes |
-| `keys` | people who cannot use a touch screen | Can every control the journey used take keyboard focus? Does any step need a gesture only a finger can make? | no |
+| `reader` | blind people | What would a screen reader say on each screen (simulated in code, not real TalkBack or VoiceOver), and could you get through the journey from that alone? | for the by-ear replay; the audit is code |
+| `by-ear` (opt-in) | blind people | Walked again with no picture at all, only what a simulated screen reader says: does it get there? | yes |
+| `keys` | people who cannot use a touch screen | Does every control the journey used say it can take keyboard focus (no key is pressed)? Does any step need a gesture only a finger can make? | no |
 | `colours` | people with low vision or who see colour differently | Does text and every icon have enough contrast? Is anything told by colour alone? | yes; contrast is measured by code |
-| `layout` | people with low vision | With the largest text, does anything get cut off, overlap or slide out of reach? | yes |
+| `layout` | people with low vision | With the largest text, does anything get cut off, overlap or slide out of reach? | yes; what runs past the screen's edge is found by code |
 | `motion` | people who read slowly, use a magnifier or are distracted by movement | Does anything keep moving with no way to pause it? Do messages vanish before they can be read? | no |
 | `words` | people with cognitive or learning disabilities, and second-language readers | Are the app's own words plain and clear? | yes |
 | `localization` (opt-in) | people who use the app in another language | Is everything translated, does it fit, are dates and numbers written the local way? | yes |
@@ -52,6 +52,8 @@ to your Claude plan.
 
 Teams and CI can use an Anthropic API key instead: `pip install "mobile-journey-core[api]"`,
 put the key in `ANTHROPIC_API_KEY`, and add `--backend api` (or set `JOURNEY_BACKEND=api`).
+This backend is new: it is tested against a stand-in for the API and is not yet in daily
+use.
 
 Then:
 
@@ -102,7 +104,12 @@ The exit code, for CI:
 | 0 | nothing failed |
 | 1 | something code measured or read fails (with `--strict`, also "check": a place someone should look) |
 | 2 | the input was wrong or could not be read (a damaged run folder, an unreadable file), with the reason on stderr. A crash is never 1: the checks that finished are still printed |
-| 3 | nothing failed, but the model could not answer for some check or some screen (not signed in, a plan limit, a time-out), or no check could judge anything at all. What code measured on those screens still counts |
+| 3 | nothing failed, but the model could not answer for some check or some screen (not signed in, a plan limit, a time-out), or no check could judge anything at all. What code measured on those screens still counts. This is 3 with `--strict` too |
+
+When the model cannot be used at all (no `claude` command, not signed in, no API key),
+the reason is printed once on stderr and every check does what code alone can, as with
+`--no-model`. The results are printed, and the exit code is 3 unless something code
+found calls for 1.
 
 What a model judged is printed with "(model)" and kept in the JSON (`"by_model": true`),
 and the check's verdict counts it, but it does not make the exit code 1: the same
@@ -117,11 +124,23 @@ with the phone's text at its largest; `--language` adds `localization`.
 
 ## The input
 
+**From any Android phone or emulator, with nothing but `adb`:**
+
+```bash
+adb exec-out screencap -p > home.png            # the picture
+adb shell uiautomator dump /sdcard/home.xml     # what a screen reader gets
+adb pull /sdcard/home.xml
+mobile-a11y-lens shot home.png --screen home.xml --no-model
+```
+
+That needs no model and no sign-in: the screen-reader, keyboard and contrast checks run
+from the two files alone (contrast needs `pip install pillow`).
+
 Two kinds, and every check takes one or both:
 
 | Input | Command | What it is |
 |---|---|---|
-| **One screenshot** | `a11y-lens shot PICTURE.png [--screen SCREEN.json]` | a PNG from anywhere. `SCREEN.json` is the screen's elements (what a screen reader gets: class, text, description, bounds, clickable, focusable...) in the shape of [`journey_core.screen.screen_to_dict`](https://github.com/msr2604/mobile-journey-core/blob/main/src/journey_core/screen.py). Without it, only the checks that look at pictures can judge. |
+| **One screenshot** | `a11y-lens shot PICTURE.png [--screen SCREEN]` | a PNG from anywhere. `SCREEN` is the screen's elements (what a screen reader gets: class, text, description, bounds, clickable, focusable...). It can be the XML file Android's own `adb shell uiautomator dump` writes, or JSON in the shape of [`journey_core.screen.screen_to_dict`](https://github.com/msr2604/mobile-journey-core/blob/main/src/journey_core/screen.py). Without it, only the checks that look at pictures can judge. |
 | **One walked journey** | `a11y-lens walk RUN_FOLDER --journey ID` | a run folder in the [`RunSpace`](https://github.com/msr2604/mobile-journey-core/blob/main/src/journey_core/workspace.py) layout: `steps.jsonl` (one line per move), `shots/0001.png` and `shots/0001.json` for each step. How the walk ended is read from `walk.json` in the folder or the journey list beside it; when neither says, give it with `--ended completed`. |
 
 Other options: `--check` (comma-separated; `colours:dark` and `localization:fr` name the
@@ -148,13 +167,13 @@ the same journey, which localization compares with; it judges without it and say
 
 ```json
 {
-  "a11y_lens": "0.2.0",
+  "a11y_lens": "0.2.1",
   "input": {"kind": "shot", "picture": "home.png", "screen": "home.json", "platform": "android"},
   "results": {
     "keys": {
       "module": "keys", "label": "Keyboard", "walk": "light", "version": "2",
       "verdict": "fails",
-      "summary": "1 controls on this screen do not say they can take focus",
+      "summary": "1 control on this screen does not say it can take focus",
       "findings": [
         {"kind": "unreachable", "severity": "blocks", "where": "home",
          "detail": "“Settings” does not say it can take focus, so a keyboard cannot get to it"}

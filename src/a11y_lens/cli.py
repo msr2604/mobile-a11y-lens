@@ -6,7 +6,7 @@
 
 Every command answers in the same shape. With `--json`:
 
-    {"a11y_lens": "0.2.0",
+    {"a11y_lens": "0.2.1",
      "input":   {"kind": "shot" | "walk", ...what was judged},
      "results": {"colours": {"module": "colours", "label": ..., "walk": ..., "version": ...,
                              "verdict": ..., "summary": ..., "findings": [...],
@@ -22,7 +22,9 @@ for a look), 2 when the input was wrong or could not be read (a damaged run fold
 unreadable file: never taken for a failed check), 3 when no check fails but the model
 could not answer for one (not signed in, a plan limit, a time-out), or when no check could
 judge anything at all: those checks say "not checked", and the results of the others are
-printed all the same.
+printed all the same. When the model cannot be used at all (no `claude` command, not signed
+in, no API key), that is said once on stderr and every check does what code alone can, as
+with `--no-model`.
 
 What a model judged (a finding marked `by_model`) is printed, but it does not make the exit
 code 1 unless `--model-fails` is given: the same screenshot can get another answer on
@@ -57,6 +59,7 @@ from journey_core.errors import ConfigError, JourneyError, LLMError, PlanLimitEr
 from journey_core.llm import BACKENDS, LLM, backend_from
 from journey_core.llm import make_llm as make_backend_llm
 from journey_core.platform import profile_for
+from journey_core.platform.uiautomator import screen_from_dump
 from journey_core.screen import Observation, screen_from_dict
 from journey_core.workspace import RunSpace
 
@@ -66,6 +69,7 @@ from a11y_lens.module import (
     FAILS,
     LIGHT,
     MODEL_FAILED,
+    PASSES,
     UNKNOWN,
     NoModelError,
     Result,
@@ -83,6 +87,7 @@ IMAGE_SIDE = 1200                # the model's copy of a screenshot: longest sid
 OK, FAILED, BAD_INPUT, NO_ANSWER = 0, 1, 2, 3
 NOTHING_JUDGED = "no check could judge anything: see \"not checked\""
 NO_MODEL = "needs a model, and --no-model was given"
+NOT_AVAILABLE = "needs a model, and the model is not available"
 # said with every result: in the JSON as "note", and under the table for people
 NOTE = ("This is evidence of problems found by automated checks. It is not a statement "
         "that an app conforms to WCAG or any law. No problem found does not mean a rule "
@@ -104,12 +109,26 @@ def by_backend(backend: str) -> MakeLLM:
 class Runner:
     """Runs one check at a time, and keeps what the model's failures mean for the rest:
     a check the model could not answer for says "not checked" and the others go on; after
-    a plan limit, no other check that needs the model is started."""
+    a plan limit, no other check that needs the model is started. When the model cannot
+    be used at all (no `claude` command, not signed in, no key), that is said once and
+    every check does what code alone can, as with --no-model."""
 
-    def __init__(self) -> None:
+    def __init__(self, tools: Tools | None = None) -> None:
+        self.tools = tools                       # what the checks are given, when known
         self.model_failed = False
         self.limit = ""
         self.crashed = ""                        # the first check that crashed, and how
+        self.no_model = ""                       # why the model cannot be used at all
+
+    def without_model(self, why: str) -> None:
+        """The model cannot be used at all: say why, once, and take it away, so every
+        check goes on with what code alone can tell."""
+        if not self.no_model:
+            print(f"a11y-lens: the model is not available ({why}): the checks go on with "
+                  "what code alone can tell", file=sys.stderr)
+        self.no_model, self.model_failed = why, True
+        if self.tools is not None:
+            self.tools.llm = None
 
     def run(self, p: Pick, judge: Callable[[], Result]) -> Result:
         if self.limit and p.module.uses_model:
@@ -117,7 +136,15 @@ class Runner:
         try:
             return judge()
         except NoModelError:
-            return not_checked(NO_MODEL)
+            return not_checked(f"{NOT_AVAILABLE}: {self.no_model}" if self.no_model
+                               else NO_MODEL)
+        except ConfigError as err:
+            if self.tools is None or self.tools.llm is None:
+                raise                            # bad input: the command stops, exit 2
+            # the model's own set-up, found out at its first call (not signed in, a key
+            # that was refused): this check is judged again, by code alone
+            self.without_model(str(err))
+            return self.run(p, judge)
         except PlanLimitError as err:
             self.model_failed, self.limit = True, str(err)
             return not_checked(f"the Claude plan's usage limit was reached: {err}")
@@ -135,7 +162,6 @@ class Runner:
 def main(argv: Sequence[str] | None = None, make_llm: MakeLLM | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        make_llm = make_llm or by_backend(backend_from(getattr(args, "backend", None)))
         if args.command == "list":
             return _list(args)
         if args.command == "shot":
@@ -163,7 +189,8 @@ def parser() -> argparse.ArgumentParser:
     shot = sub.add_parser("shot", help="judge one screenshot")
     shot.add_argument("picture", type=Path, help="the screenshot (PNG)")
     shot.add_argument("--screen", type=Path, default=None,
-                      help="the screen's elements as JSON (journey_core.screen.screen_to_dict)")
+                      help="the screen's elements: the XML from `adb shell uiautomator "
+                           "dump`, or JSON as journey_core.screen.screen_to_dict writes it")
     shot.add_argument("--want", default="",
                       help="reader: something to find on the screen by ear (uses the model)")
     shot.add_argument("--language", default="",
@@ -225,7 +252,7 @@ def _judges(journeys: bool, shots: bool) -> str:
 
 
 # ---- shot --------------------------------------------------------------------------------
-def _shot(args: argparse.Namespace, make_llm: MakeLLM) -> int:
+def _shot(args: argparse.Namespace, make_llm: MakeLLM | None) -> int:
     if not args.picture.is_file():
         raise ConfigError(f"{args.picture} is not a file")
     screen = load_screen(args.screen) if args.screen else None
@@ -243,9 +270,9 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM) -> int:
         if value and used_by not in keys:
             print(f"a11y-lens: {flag} is used only by {used_by}, which is not among the "
                   f"checks: add --check {used_by}", file=sys.stderr)
-    tools = _tools(args, make_llm, chosen, extra_model=bool(args.want) and "reader" in keys)
+    tools, runner = _tools(args, make_llm, chosen,
+                           extra_model=bool(args.want) and "reader" in keys)
     png = args.picture.read_bytes()
-    runner = Runner()
     results: dict[str, tuple[Pick, Result]] = {}
     for p in chosen:
         options = {**p.options, **({"want": args.want} if args.want else {}),
@@ -286,18 +313,31 @@ def _one_shot(p: Pick, tools: Tools, shot: Shot) -> Result:
 
 
 def load_screen(path: Path) -> Observation:
-    """A screen's elements saved as `journey_core.screen.screen_to_dict` writes them."""
+    """A screen's elements, from either of two files: the XML that Android's own
+    `adb shell uiautomator dump` writes, or the JSON `journey_core.screen.screen_to_dict`
+    writes. Which one it is, is told from the file's first character."""
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except (OSError, ValueError) as err:
+        raise ConfigError(f"{path} cannot be read: {err}") from None
+    if text.lstrip().startswith("<"):
+        screen = screen_from_dump(text)
+        if not screen.elements:
+            raise ConfigError(f"{path} is not a UiAutomator dump with elements in it "
+                              "(make one with `adb shell uiautomator dump`)")
+        return screen
+    try:
+        raw = json.loads(text)
         if not isinstance(raw, dict):
             raise TypeError("not a JSON object")
         return screen_from_dict(raw)
-    except (OSError, ValueError, TypeError, KeyError) as err:
-        raise ConfigError(f"{path} is not a screen saved as JSON: {err}") from None
+    except (ValueError, TypeError, KeyError) as err:
+        raise ConfigError(f"{path} is neither a UiAutomator dump (XML) nor a screen saved "
+                          f"as JSON: {err}") from None
 
 
 # ---- walk --------------------------------------------------------------------------------
-def _walk(args: argparse.Namespace, make_llm: MakeLLM) -> int:
+def _walk(args: argparse.Namespace, make_llm: MakeLLM | None) -> int:
     run = RunSpace(args.run)
     if not run.steps.is_file():
         raise ConfigError(f"{args.run} has no steps.jsonl: give the folder of one run")
@@ -308,8 +348,8 @@ def _walk(args: argparse.Namespace, make_llm: MakeLLM) -> int:
         print(f"a11y-lens: no check judges a {_walk_name(kind)} walk", file=sys.stderr)
     ended = {"status": args.ended} if args.ended else None
     walked = read_walked(run, args.journey, ended=ended)       # read once; each check is
-    tools = _tools(args, make_llm, [p for p in chosen if p.walk == kind])   # told its walk
-    runner = Runner()
+    tools, runner = _tools(args, make_llm,                     # told its walk
+                           [p for p in chosen if p.walk == kind])
     results: dict[str, tuple[Pick, Result]] = {}
     for p in chosen:
         if p.walk != kind:
@@ -350,13 +390,38 @@ def _one_walk(p: Pick, tools: Tools, walked: Walked) -> Result:
 
 
 # ---- shared ------------------------------------------------------------------------------
-def _tools(args: argparse.Namespace, make_llm: MakeLLM, chosen: list[Pick],
-           extra_model: bool = False) -> Tools:
-    """What the checks may use: the platform's profile, and the model when a check that
-    will run needs one (it is not started otherwise; under --no-model, never)."""
+def _tools(args: argparse.Namespace, make_llm: MakeLLM | None, chosen: list[Pick],
+           extra_model: bool = False) -> tuple[Tools, Runner]:
+    """What the checks may use, and what runs them: the platform's profile, and the model
+    when a check that will run needs one (it is not started otherwise; under --no-model,
+    never). The backend is read only then, so a wrong JOURNEY_BACKEND stops no command
+    that asks no model. A model that says it cannot be used (no SDK, no key) is left
+    out, and the runner says so."""
     needs = extra_model or any(p.module.uses_model for p in chosen)
-    llm = None if args.no_model or not needs else make_llm(args.model, args.effort)
-    return Tools(llm=llm, platform=profile_for(args.platform))
+    llm, why = None, ""
+    if needs and not args.no_model:
+        make_llm = make_llm or by_backend(backend_from(args.backend))
+        try:
+            llm = make_llm(args.model, args.effort)
+            why = _not_ready(llm)
+        except ConfigError as err:
+            llm, why = None, str(err)
+    tools = Tools(llm=None if why else llm, platform=profile_for(args.platform))
+    runner = Runner(tools)
+    if why:
+        runner.without_model(why)
+    return tools, runner
+
+
+def _not_ready(llm: LLM) -> str:
+    """Why this model cannot be used, when it can tell before any call ("" otherwise).
+    The API adapter knows whether its library and a key are there, and sends nothing to
+    find out. The plan adapter checks the sign-in at its first call: `Runner` reads that."""
+    status = getattr(llm, "status", None)
+    if not callable(status):
+        return ""
+    ok, why = status()
+    return "" if ok else str(why)
 
 
 def filed(p: Pick, result: Result) -> dict[str, Any]:
@@ -385,15 +450,20 @@ def _report(args: argparse.Namespace, about: dict[str, Any],
         print(f"a11y-lens: {NOTHING_JUDGED}", file=sys.stderr)
         return NO_ANSWER
     if runner.model_failed or any(r.facts.get(MODEL_FAILED) for _, r in results.values()):
-        print("a11y-lens: the model could not answer for every check: see \"not checked\"",
-              file=sys.stderr)
+        if not runner.no_model:                  # "not available" was said already, once
+            print("a11y-lens: the model could not answer for every check: see "
+                  "\"not checked\"", file=sys.stderr)
         return NO_ANSWER
     return OK
 
 
 def gate(result: Result, model_fails: bool) -> str:
     """The verdict that sets the exit code: the result's own, or, unless `model_fails`,
-    the verdict of its findings that code measured or read."""
+    the verdict of its findings that code measured or read. A look asked for only
+    because the model could not answer for part of it is "not checked", never a finding."""
+    if result.verdict == CHECK and result.facts.get(MODEL_FAILED):
+        found = verdict_of(result.findings, models_count=model_fails)
+        return UNKNOWN if found == PASSES else found
     if model_fails or not result.findings:
         return result.verdict
     if verdict_of(result.findings) != result.verdict:

@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- **New: a plain Android screen dump works as the screen file.** `shot PICTURE.png --screen
+  home.xml` takes the XML that `adb shell uiautomator dump` writes, so a screenshot and a
+  dump from any phone are enough; no other tool of the family is needed. Needs
+  mobile-journey-core 0.1.2.
+
+Fixes from a second review of 0.2.0.
+
+When the model cannot be used, or fails:
+
+- **No `claude` command, not signed in, no API key.** 0.2.0 stopped with exit code 2 and
+  printed nothing, though the reader, keys and contrast checks need no model. Now the
+  reason is said once on stderr, every check does what code alone can (as with
+  `--no-model`), and the results are printed. The exit code is 3, or 1 when something
+  code found fails. This covers: no `claude` command, not signed in, `--backend api`
+  without Anthropic's library or without a key, and a key the API refuses.
+- **A failing model never gives a cleaner answer than no model.** Four places lost what
+  code had found when the model failed: `reader` with `--want` on a screenshot, `layout`
+  on a walk, `layout` on a screenshot, and `colours` on a screenshot. They now keep those
+  findings, count the failure in `model_failed`, and take the verdict from what code
+  found. When code found nothing there, the verdict is "not checked", never "no problem
+  found". In `layout` on a walk, `screens` now also counts a screen the model failed on,
+  since code still judged it.
+- **`--strict`** no longer turns a step the model could not answer into exit code 1. It
+  is 3 again; 1 is for findings.
+- **`reader` on a walk** stops asking the model after 3 steps in a row that it failed on.
+  The steps left are read by code and marked "not checked", and the summary says so.
+  Before, every failing step could wait for two tries of ten minutes each.
+
+What a result says:
+
+- **An empty screen file** (`{}`, or one with no elements) is "not checked" in `reader`,
+  with the reason. It was "no problem found ... stops on 0 items", exit code 0.
+- **A text whose contrast was not measured no longer says it passes.** A text over a
+  picture, or hidden in its box, is listed but not measured. What changed, exactly:
+  - `TextContrast.passes` is `None` for such a text (`null` in JSON). It was `True`.
+    `True` and `False` mean what they did. Code that reads `if not text.passes` now also
+    gets the unmeasured texts: write `text.passes is False` for "it fails".
+  - New: `TextContrast.measured` (`False` for such a text), also in `to_dict()`.
+  - `ColourReview.to_dict()`: `texts_measured` counts only the texts that were measured,
+    as the command's `facts` always did. New: `texts`, how many were listed.
+  - `ColourReview.failed` gives the same texts as before.
+- The screenshot summary of `colours` says "measured 6 of 12 texts", not "measured 12
+  texts".
+
+The command:
+
+- `list`, and any run with `--no-model` or with only checks that need no model, no
+  longer stop on a wrong `JOURNEY_BACKEND`. The backend is read only when a model is
+  about to be made; a wrong value is still exit code 2 then.
+- `list` shows `layout` as "partly" (`without_model: true` in `list --json`): it reports
+  what code finds with no model.
+
+Docs and packaging:
+
+- The picture in the README, which PyPI shows too, said "passes". It says "no problem
+  found".
+- SECURITY.md says what `--backend api` does: the tool itself calls the Anthropic API,
+  with your key. README and SECURITY.md say that this backend is new, tested against a
+  stand-in for the API, and not yet in daily use.
+- README: the JSON example's summary reads as the command prints it.
+- The source archive (sdist) no longer holds the tests: they need `tests/data`, which it
+  did not pack. Run the tests from a clone of the repository.
+
 ## 0.2.0 (2026-12-09)
 
 - New: `--backend api` (or `JOURNEY_BACKEND=api`) calls the model through the Anthropic

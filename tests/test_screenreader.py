@@ -17,6 +17,7 @@ from a11y_lens import modules
 from a11y_lens.module import FAILS, MODEL_FAILED, Shot, Step, Tools, Walked
 from a11y_lens.screenreader import StepView, announce, audit, find, stop_for, walk
 from a11y_lens.screenreader.view import MAX_STOPS, ByEar
+from a11y_lens.screenreader.walk import GIVE_UP_AFTER, NOT_ASKED
 
 
 def screen(*elements: Element, units: float | None = None) -> Observation:
@@ -240,6 +241,43 @@ def test_a_step_the_model_fails_on_is_not_checked_and_what_code_read_is_kept() -
     assert "unlabeled_image" in [f.kind for f in result.findings]
     assert not any(f.by_model for f in result.findings)
     assert result.facts[MODEL_FAILED] == 1
+
+
+def test_after_three_failed_steps_in_a_row_the_model_is_not_asked_again() -> None:
+    """A failing call can take two tries of ten minutes: a long walk must not wait for
+    every step. The steps left are read by code, not checked, and the summary says so."""
+    asked: list[Request] = []
+
+    def times_out(request: Request) -> dict[str, Any]:
+        asked.append(request)
+        raise LLMError("timed out")
+
+    six = [StepView(HOME, "tap", target=1, name="Home", leads_to="Search")] * 6
+    replay = walk(FakeLLM(times_out), "Saved", "", six)
+    assert len(asked) == GIVE_UP_AFTER * 2               # two tries a step, three steps
+    assert [s.outcome for s in replay.steps] == ["not checked"] * 6
+    assert [s.why for s in replay.steps[3:]] == [NOT_ASKED] * 3
+    assert replay.unanswered == 6
+    assert "was not asked for the 3 steps after them" in replay.summary
+    assert replay.steps[0].findings                      # what code reads is kept on every step
+    assert replay.steps[5].findings
+
+    # a step the model answers in between starts the count again: every step is asked
+    asked.clear()
+
+    def now_and_then(request: Request) -> dict[str, Any]:
+        asked.append(request)
+        if "ANSWER" not in request.prompt:
+            raise LLMError("timed out")
+        return {"pick": 1, "sure": True, "trouble": ""}
+
+    fails = StepView(HOME, "tap", target=1, name="Home", leads_to="Search")
+    answers = StepView(HOME, "tap", target=1, name="Home", leads_to="ANSWER")
+    replay = walk(FakeLLM(now_and_then), "Saved", "", [fails, fails, answers, fails, fails])
+    assert [s.outcome for s in replay.steps] == ["not checked", "not checked", "found",
+                                                 "not checked", "not checked"]
+    assert len(asked) == 9                               # 4 failing steps twice, 1 answered
+    assert "was not asked" not in replay.summary
 
 
 def test_a_plan_limit_in_the_replay_still_stops_the_check() -> None:

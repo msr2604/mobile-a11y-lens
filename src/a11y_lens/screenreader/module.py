@@ -16,6 +16,9 @@ full walk. It runs only when it is named.
 """
 
 from dataclasses import replace
+from typing import Any
+
+from journey_core.llm import LLMError
 
 from a11y_lens.module import (
     BLOCKS,
@@ -29,6 +32,7 @@ from a11y_lens.module import (
     UNKNOWN,
     Finding,
     Module,
+    NoModelError,
     Result,
     Shot,
     Tools,
@@ -56,6 +60,8 @@ from a11y_lens.screenreader.walk import (
 
 NO_SCREENS = ("the walk did not save its screens, so nothing can be read out: walk the "
               "journey again")
+NOTHING_TO_READ = ("the screen's elements hold nothing a screen reader would stop on: the "
+                   "screen file is empty, or it is not this screen's")
 VERDICT = {CAN: PASSES, HARD: CHECK, BLOCKED: FAILS}
 SEVERITY = {"unlabeled": BLOCKS, "lost": BLOCKS, "misled": MINOR}
 HINTS = ("tight_target",)        # smaller than the platforms advise, but within the rule
@@ -139,27 +145,45 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
                            "give the screen's elements too")
     report = audit(shot.screen, platform=tools.platform)
     findings = [Finding(f.kind, severity_of(f), shot.name, f.detail) for f in report.findings]
+    if not report.stops and not findings:
+        # nothing to read out is an empty or broken screen file, not a screen with no problem
+        return not_checked(NOTHING_TO_READ)
     summary = (f"a simulated screen reader stops on {plural(len(report.stops), 'item')}; "
                + problems(findings)
                + (f"; {plural(len(report.embedded), 'item')} in {EMBEDDED} not judged"
                   if report.embedded else ""))
     cost = 0.0
+    unheard: LLMError | None = None              # why nothing listened for `want`
     want = shot.options.get("want", "")
     if want:
-        pick = find(tools.model(), shot.screen, want, platform=tools.platform)
-        cost = pick.cost_usd
-        if pick.index < 0:                       # one listen: a place to look, not a block
-            findings.append(Finding("lost", MINOR, shot.name,
-                                    f"by ear, the listener found nothing that leads to "
-                                    f"“{want}”"
-                                    + (f": {pick.trouble}" if pick.trouble else ""),
-                                    by_model=True))
-        summary += f". By ear, to get to “{want}”: " + (f"“{pick.heard}”" if pick.heard
-                                                       else "nothing fits")
+        try:
+            pick = find(tools.model(), shot.screen, want, platform=tools.platform)
+        except LLMError as err:
+            if type(err) is not LLMError and not isinstance(err, NoModelError):
+                raise                            # a plan limit stops the whole command
+            unheard = err                        # what code read still counts
+        else:
+            cost = pick.cost_usd
+            if pick.index < 0:                   # one listen: a place to look, not a block
+                findings.append(Finding("lost", MINOR, shot.name,
+                                        f"by ear, the listener found nothing that leads to "
+                                        f"“{want}”"
+                                        + (f": {pick.trouble}" if pick.trouble else ""),
+                                        by_model=True))
+            summary += f". By ear, to get to “{want}”: " + (f"“{pick.heard}”" if pick.heard
+                                                           else "nothing fits")
     verdict = FAILS if any(f.severity in (BLOCKS, SERIOUS) for f in findings) else (
         CHECK if any(f.severity != HINT for f in findings) else PASSES)
-    return Result(verdict, summary, tuple(findings),
-                  {"stops": [s.text for s in report.stops]}, cost)
+    facts: dict[str, Any] = {"stops": [s.text for s in report.stops]}
+    if unheard is not None:
+        if verdict == PASSES:
+            raise unheard                        # code found nothing either: not checked
+        failed = not isinstance(unheard, NoModelError)
+        summary += (f". By ear, to get to “{want}”: not checked, "
+                    + ("the model could not answer" if failed else "no model listened"))
+        if failed:
+            facts[MODEL_FAILED] = 1
+    return Result(verdict, summary, tuple(findings), facts, cost)
 
 
 def _judge_by_ear(tools: Tools, walked: Walked) -> Result:

@@ -74,7 +74,8 @@ Measured on 20 native screens of Wikipedia for Android (TalkBack 17, API 37 emul
 November 2026): TalkBack stepped through each screen with real swipes and its speech was
 logged; the simulation read the same screen's tree. Of TalkBack's 250 stops the
 simulation has 249, 97% under the same name, in the same order, with no stop TalkBack
-does not make. The recordings are in [`tests/data/talkback`](https://github.com/msr2604/mobile-a11y-lens/tree/main/tests/data/talkback) and
+does not make. These are the screens the simulation was adjusted on, so the number shows
+it still matches them, not how well it matches an app it has not seen. The recordings are in [`tests/data/talkback`](https://github.com/msr2604/mobile-a11y-lens/tree/main/tests/data/talkback) and
 [a test](https://github.com/msr2604/mobile-a11y-lens/blob/main/tests/test_talkback.py) holds the simulation to them. It says nothing of
 Flutter or Compose-heavy screens.
 

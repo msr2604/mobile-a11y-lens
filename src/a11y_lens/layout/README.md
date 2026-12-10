@@ -7,7 +7,7 @@ Does a screen still work with the text at its largest size?
 | **Takes in** | one screenshot taken with large text, and the screen's elements when there are any |
 | **Gives back** | text cut off, clipped or overlapping, controls out of reach, text that did not grow; and, from code alone, a control the journey used that is no longer on the screen |
 | **Module** | `layout`, on a walk made with text at 200% (`large-text`) |
-| **Uses a model** | to look at the picture; what runs past the screen's edge is code |
+| **Uses a model** | to look at the picture; what runs past the screen's edge is code, and is reported with no model or when the model fails |
 | **Depends on** | `a11y_lens.module`; from `journey_core`: `screen`, `llm` (the model interface) |
 
 ## Use it alone

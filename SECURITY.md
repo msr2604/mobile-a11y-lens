@@ -1,12 +1,15 @@
 # Security
 
 mobile-a11y-lens reads screenshots and saved screens on your machine. It never touches a
-phone and opens no network connection of its own. Checks that need a model send the
-screenshot and the screen's text to Claude through the Claude Code command (`claude`),
-signed in to your own Claude plan; `--no-model` sends nothing anywhere. The screen's text
-includes what was typed into fields other than password fields (a search, an email
-address). Do not judge screenshots or runs that show secrets you would not share with
-that service.
+phone. Checks that need a model send the screenshot and the screen's text to Claude. By
+default that goes through the Claude Code command (`claude`), signed in to your own
+Claude plan, and this tool opens no network connection of its own. With `--backend api`
+(or `JOURNEY_BACKEND=api`) the tool itself calls the Anthropic API over the network, with
+the key in `ANTHROPIC_API_KEY`; every call is billed to that key's account. That backend
+is new: it is tested against a stand-in for the API and is not yet in daily use.
+`--no-model` sends nothing anywhere. The screen's text includes what was typed into
+fields other than password fields (a search, an email address). Do not judge screenshots
+or runs that show secrets you would not share with that service.
 
 ## Reporting a problem
 
