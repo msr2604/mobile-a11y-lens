@@ -7,7 +7,7 @@
 **Hand it a screenshot of a mobile app, or a journey someone walked through one. It tells
 you who would get stuck, where, and why.** 🔍
 
-The command is `a11y-lens`. It works on Android and iOS screens. Code measures what code
+The command is `mobile-a11y-lens` (`a11y-lens` for short). It works on Android and iOS screens. Code measures what code
 can measure (what a screen reader would say, contrast from the pixels, which controls a
 keyboard can reach); Claude looks at the rest (colour used as the only signal, words that
 are hard to follow, text that no longer fits). It never touches a phone: it judges
@@ -267,6 +267,24 @@ platforms, the model interface, run folders) live in
 A simulated screen reader is not TalkBack or VoiceOver, and no tool can say an app is
 accessible: a clean result means these checks found nothing, not that real people will
 not get stuck. Test with the people the app is for. 💙
+
+> **About the name.** This project is **mobile-a11y-lens**. It is not affiliated with, or
+> endorsed by, any other tool or product called "A11y Lens".
+
+## 👋 Using it? Tell us
+
+If mobile-a11y-lens helped you, even once, please
+[say so with this short form](https://github.com/msr2604/mobile-a11y-lens/issues/new?template=using-this.yml).
+It takes a minute. Knowing who uses it, and what for, decides what gets built next. Tick
+the box and you are added to [ADOPTERS.md](https://github.com/msr2604/mobile-a11y-lens/blob/main/ADOPTERS.md).
+
+## 📚 How to cite
+
+If it helps your work, please cite it. GitHub's **Cite this repository** button (on the
+right of the repository page) gives the entry from
+[CITATION.cff](https://github.com/msr2604/mobile-a11y-lens/blob/main/CITATION.cff).
+
+Author: Mayuresh Raut ([ORCID 0009-0009-4209-4029](https://orcid.org/0009-0009-4209-4029)).
 
 ## Contributing
 

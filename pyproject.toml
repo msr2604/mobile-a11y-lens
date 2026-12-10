@@ -39,6 +39,7 @@ Changelog = "https://github.com/msr2604/mobile-a11y-lens/blob/main/CHANGELOG.md"
 
 [project.scripts]
 a11y-lens = "a11y_lens.cli:main"
+mobile-a11y-lens = "a11y_lens.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
