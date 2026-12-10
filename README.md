@@ -3,6 +3,7 @@
 [![ci](https://github.com/msr2604/mobile-a11y-lens/actions/workflows/ci.yml/badge.svg)](https://github.com/msr2604/mobile-a11y-lens/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/msr2604/mobile-a11y-lens/blob/main/LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://github.com/msr2604/mobile-a11y-lens/blob/main/CONTRIBUTING.md)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25038407.svg)](https://doi.org/10.5281/zenodo.25038407)
 
 **Hand it a screenshot of a mobile app, or a journey someone walked through one. It tells
 you who would get stuck, where, and why.** 🔍
@@ -283,6 +284,8 @@ the box and you are added to [ADOPTERS.md](https://github.com/msr2604/mobile-a11
 If it helps your work, please cite it. GitHub's **Cite this repository** button (on the
 right of the repository page) gives the entry from
 [CITATION.cff](https://github.com/msr2604/mobile-a11y-lens/blob/main/CITATION.cff).
+
+DOI (all versions): [10.5281/zenodo.25038407](https://doi.org/10.5281/zenodo.25038407).
 
 Author: Mayuresh Raut ([ORCID 0009-0009-4209-4029](https://orcid.org/0009-0009-4209-4029)).
 
