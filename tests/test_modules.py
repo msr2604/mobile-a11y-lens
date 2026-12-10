@@ -4,6 +4,8 @@
 
 
 
+import io
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -12,6 +14,7 @@ from journey_core.llm import Request
 from journey_core.platform import ANDROID
 from journey_core.screen import Element, Observation, kind_of, texts_of
 from journey_core.testing import PNG, FakeLLM, el
+from PIL import Image
 
 from a11y_lens import modules
 from a11y_lens.layout import LAYOUT
@@ -157,6 +160,15 @@ def test_every_module_follows_the_contract() -> None:
 
 
 
+def _white() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (1080, 2400), "white").save(out, format="PNG")
+    return out.getvalue()
+
+
+WHITE = _white()
+
+
 def test_every_module_answers_in_the_same_shape_on_the_same_input() -> None:
     """One walked journey, handed to every module: each gives back a Result."""
     home = screen(el(0, "Search", focusable=True, resource_id="a:id/search",
@@ -168,8 +180,9 @@ def test_every_module_answers_in_the_same_shape_on_the_same_input() -> None:
         walked = Walked("a", "A journey", goal="g", ended="completed", walk=walk,
                         options=modules.pick(f"{m.key}:fr" if m.walk.endswith("=") else m.key
                                              ).options,
-                        steps=(step(home, kind="tap", target=0, action="tap Search",
-                                    probed={"motion": {"findings": []}}),))
+                        steps=(replace(step(home, kind="tap", target=0, action="tap Search",
+                                            probed={"motion": {"findings": []}}),
+                                       picture=lambda: WHITE),))
         answers = FakeLLM(lambda r: {"pick": 1, "sure": True, "trouble": "", "findings": [],
                                      "summary": "ok"})
         result = m.judge(Tools(answers), walked)

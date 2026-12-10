@@ -335,8 +335,17 @@ def test_text_that_is_replaced_where_it_stood_is_not_a_vanished_message() -> Non
 
 def test_a_row_that_scrolls_sideways_may_reach_past_the_edge() -> None:
     chips = screen(el(0, "Trending", bounds=(900, 100, 1300, 200), in_list=True),
-                   el(1, "A real overflow", bounds=(900, 400, 1300, 500)))
+                   el(1, "A real overflow", bounds=(900, 400, 1300, 500)),
+                   el(2, "", scrollable=True, bounds=(0, 80, 1080, 220)))
     assert [(p.kind, p.index) for p in fit(chips)] == [("off_screen", 1)]
+
+
+def test_a_row_of_a_list_that_scrolls_up_and_down_is_not_excused() -> None:
+    """Text running past the side of a row in an ordinary list is lost all the same."""
+    rows = screen(el(0, "", scrollable=True, bounds=(0, 200, 1080, 2000)),
+                  el(1, "A long title that did not wrap", bounds=(0, 300, 1300, 400),
+                     in_list=True))
+    assert [(p.kind, p.index) for p in fit(rows)] == [("off_screen", 1)]
 
 
 

@@ -9,7 +9,7 @@ from journey_core.llm import LLM, Request
 from journey_core.screen import Observation, screen_to_dict
 from journey_core.testing import PNG, FakeLLM, el
 
-from a11y_lens.cli import BAD_INPUT, FAILED, NO_MODEL, OK, main, shot_picks
+from a11y_lens.cli import BAD_INPUT, FAILED, NO_ANSWER, NO_MODEL, OK, main, shot_picks
 from a11y_lens.modules import ALL
 from test_reading import make_run, screen
 
@@ -124,7 +124,7 @@ def test_a_check_that_judges_only_journeys_says_so_on_a_screenshot(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     picture, _tree = files(tmp_path)
     code, out = run_json(capsys, ["shot", str(picture), "--check", "motion"])
-    assert code == OK
+    assert code == NO_ANSWER                                # nothing was judged
     assert out["results"]["motion"]["verdict"] == "not checked"
     assert "walked journeys" in out["results"]["motion"]["summary"]
 

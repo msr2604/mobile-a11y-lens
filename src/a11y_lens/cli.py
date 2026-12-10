@@ -16,17 +16,23 @@ Each entry in `results` is a check's `Result.to_dict()` with the check's name be
 the way journey files its results. Without `--json`, a short table for people.
 
 The exit code: 0 when no check fails, 1 when one does (with `--strict`, also when one asks
-for a look), 2 when the input was wrong, 3 when no check fails but the model could not
-answer for one (not signed in, a plan limit, a time-out): those checks say "not checked",
-and the results of the others are printed all the same.
+for a look), 2 when the input was wrong or could not be read (a damaged run folder, an
+unreadable file: never taken for a failed check), 3 when no check fails but the model
+could not answer for one (not signed in, a plan limit, a time-out), or when no check could
+judge anything at all: those checks say "not checked", and the results of the others are
+printed all the same.
+
+What a model judged (a finding marked `by_model`) is printed, but it does not make the exit
+code 1 unless `--model-fails` is given: the same screenshot can get another answer on
+another run, so by default only what code measured or read decides.
 
 `walk` judges a run as the kind of walk it is (its `run.json` says: light, dark,
 large-text, language=fr...). With no `--check`, or with `all`, the checks for that kind of
 walk run; a check named for another kind says "not checked" and which run it needs.
 
 The model is Claude, through the Claude Code CLI and its login (`claude`), never an API
-key. `--no-model` asks no model: each check does what code alone can, and a check that
-would have asked the model says "not checked".
+key. `--no-model` asks no model: each check does what code alone can (colours still measures
+contrast), and a check that can do nothing without the model says "not checked".
 
 Takes in:   command-line words; a PNG and a screen's JSON, or a run folder
 Gives back: the checks' results, printed
@@ -44,37 +50,38 @@ from pathlib import Path
 from typing import Any
 
 from journey_core.errors import ConfigError, JourneyError, LLMError, PlanLimitError
-from journey_core.llm import LLM, ClaudeCodeLLM, Reply, Request
+from journey_core.llm import LLM, ClaudeCodeLLM
 from journey_core.platform import profile_for
 from journey_core.screen import Observation, screen_from_dict
 from journey_core.workspace import RunSpace
 
 from a11y_lens import __version__
-from a11y_lens.module import CHECK, FAILS, LIGHT, Result, Shot, Tools, Walked, not_checked
+from a11y_lens.module import (
+    CHECK,
+    FAILS,
+    LIGHT,
+    UNKNOWN,
+    NoModelError,
+    Result,
+    Shot,
+    Tools,
+    Walked,
+    not_checked,
+    verdict_of,
+)
 from a11y_lens.modules import ALL, Pick, for_walk, pick, picks
 from a11y_lens.reading import ENDS, platform_of, read_walked, walk_of
 
 MODEL, EFFORT = "claude-opus-5-5", "medium"
 IMAGE_SIDE = 1200                # the model's copy of a screenshot: longest side, in pixels
 OK, FAILED, BAD_INPUT, NO_ANSWER = 0, 1, 2, 3
+NOTHING_JUDGED = "no check could judge anything: see \"not checked\""
 NO_MODEL = "needs a model, and --no-model was given"
 PLAN_LIMIT = "not run: the Claude plan's usage limit was reached; run it again later"
 WALKS = {LIGHT: "light", "dark": "dark mode", "large-text": "largest text",
          "motion": "motion", "by-ear": "by-ear"}
 
 MakeLLM = Callable[[str, str], LLM]
-
-
-class NoModel(LLMError):
-    """A check asked for the model under --no-model. Checks hand on an LLMError of a kind
-    of its own rather than judge without the model, so this ends that check alone."""
-
-
-class Refuse:
-    """The model under --no-model: it is never started, and every question is refused."""
-
-    def ask(self, request: Request) -> Reply:
-        raise NoModel(NO_MODEL)
 
 
 def claude_code(model: str, effort: str) -> LLM:
@@ -96,7 +103,7 @@ class Runner:
             return not_checked(PLAN_LIMIT)
         try:
             return judge()
-        except NoModel:
+        except NoModelError:
             return not_checked(NO_MODEL)
         except PlanLimitError as err:
             self.model_failed, self.limit = True, str(err)
@@ -114,8 +121,12 @@ def main(argv: Sequence[str] | None = None, make_llm: MakeLLM = claude_code) -> 
         if args.command == "shot":
             return _shot(args, make_llm)
         return _walk(args, make_llm)
-    except (JourneyError, ValueError) as err:
+    except (JourneyError, ValueError, OSError) as err:
         print(f"a11y-lens: {err}", file=sys.stderr)
+        return BAD_INPUT
+    except Exception as err:                     # never exit 1, "a check failed", on a crash
+        print(f"a11y-lens: could not finish ({type(err).__name__}: {err}). If the input is "
+              "sound, this is a bug: please report it", file=sys.stderr)
         return BAD_INPUT
 
 
@@ -161,6 +172,9 @@ def _common(cmd: argparse.ArgumentParser, platform: str | None) -> None:
     cmd.add_argument("--effort", default=EFFORT, help=f"its effort (default {EFFORT})")
     cmd.add_argument("--strict", action="store_true",
                      help="exit 1 when a check asks for a look, not only when one fails")
+    cmd.add_argument("--model-fails", action="store_true",
+                     help="let what the model judged make the exit code 1 too (by default "
+                          "it is printed as advice, and only measured findings fail)")
     cmd.add_argument("--json", action="store_true", help="print the results as JSON")
 
 
@@ -170,10 +184,12 @@ def _list(args: argparse.Namespace) -> int:
         print(json.dumps([m.info() for m in ALL], indent=2))
         return OK
     rows = [("CHECK", "MODEL", "JUDGES", "WHO IT HELPS")]
-    rows += [(m.key + (" (opt-in)" if m.opt_in else ""), "yes" if m.uses_model else "no",
+    rows += [(m.key + (" (opt-in)" if m.opt_in else ""),
+              "partly" if m.alone else "yes" if m.uses_model else "no",
               _judges(m.judge is not None, m.judge_shot is not None), m.who) for m in ALL]
     print(_table(rows))
-    print("\nPick with --check, comma-separated. A walk other than the light one goes after "
+    print("\nMODEL partly: it measures without the model, and the model adds a look.")
+    print("Pick with --check, comma-separated. A walk other than the light one goes after "
           "a colon: colours:dark, localization:fr.")
     print("motion and by-ear judge walks that mobile-journeys made that way (a probe on "
           "each screen, a walk by ear): this tool reads walks, it does not make them.")
@@ -198,7 +214,7 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM) -> int:
         if value and used_by not in keys:
             print(f"a11y-lens: {flag} is used only by {used_by}, which is not among the "
                   f"checks: add --check {used_by}", file=sys.stderr)
-    tools = _tools(args, make_llm, chosen, extra_model=bool(args.want))
+    tools = _tools(args, make_llm, chosen, extra_model=bool(args.want) and "reader" in keys)
     png = args.picture.read_bytes()
     runner = Runner()
     results: dict[str, tuple[Pick, Result]] = {}
@@ -303,8 +319,7 @@ def _tools(args: argparse.Namespace, make_llm: MakeLLM, chosen: list[Pick],
     """What the checks may use: the platform's profile, and the model when a check that
     will run needs one (it is not started otherwise; under --no-model, never)."""
     needs = extra_model or any(p.module.uses_model for p in chosen)
-    llm: LLM | None = (Refuse() if args.no_model
-                       else make_llm(args.model, args.effort) if needs else None)
+    llm = None if args.no_model or not needs else make_llm(args.model, args.effort)
     return Tools(llm=llm, platform=profile_for(args.platform))
 
 
@@ -323,13 +338,24 @@ def _report(args: argparse.Namespace, about: dict[str, Any],
     else:
         print(human(about, {k: r for k, (_, r) in results.items()}))
     failing = (FAILS, CHECK) if args.strict else (FAILS,)
-    if any(r.verdict in failing for _, r in results.values()):
+    if any(gate(r, args.model_fails) in failing for _, r in results.values()):
         return FAILED
+    if results and all(r.verdict == UNKNOWN for _, r in results.values()):
+        print(f"a11y-lens: {NOTHING_JUDGED}", file=sys.stderr)
+        return NO_ANSWER
     if runner.model_failed:
         print("a11y-lens: the model could not answer for every check: see \"not checked\"",
               file=sys.stderr)
         return NO_ANSWER
     return OK
+
+
+def gate(result: Result, model_fails: bool) -> str:
+    """The verdict that sets the exit code: the result's own, or, unless `model_fails`,
+    the verdict of its findings that code measured or read."""
+    if model_fails or not result.findings:
+        return result.verdict
+    return verdict_of(result.findings, models_count=False)
 
 
 def human(about: dict[str, Any], results: dict[str, Result]) -> str:
@@ -343,7 +369,8 @@ def human(about: dict[str, Any], results: dict[str, Result]) -> str:
     for key, r in results.items():
         if r.findings:
             lines += ["", f"{key}:"]
-            lines += [f"  {f.severity:<8} {f.kind}: {f.where}: {f.detail}" for f in r.findings]
+            lines += [f"  {f.severity:<8} {f.kind}{' (model)' if f.by_model else ''}: "
+                      f"{f.where}: {f.detail}" for f in r.findings]
     counts: dict[str, int] = {}
     for r in results.values():
         counts[r.verdict] = counts.get(r.verdict, 0) + 1

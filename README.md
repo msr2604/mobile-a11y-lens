@@ -57,7 +57,8 @@ a11y-lens shot home.png --check colours,words
 a11y-lens shot big.png --check layout
 a11y-lens shot accueil.png --language fr
 
-# no model at all: only what code can tell; the rest says "not checked"
+# no model at all: only what code can tell (colours still measures contrast);
+# a check that can do nothing without a model says "not checked"
 a11y-lens shot home.png --screen home.json --no-model
 
 # one journey from a walk's run folder: the checks for that kind of walk run
@@ -84,11 +85,18 @@ keys:
 2 fails, 1 passes
 ```
 
-The exit code is 0 when nothing fails and 1 when something does, so it drops into CI.
-`--strict` also fails on "check" (a place someone should look). 2 means the input was
-wrong, with the reason on stderr. 3 means nothing failed, but the model could not answer
-for some check (not signed in, a plan limit, a time-out): that check says "not checked",
-and every other result is printed as usual.
+The exit code, for CI:
+
+| Code | Means |
+|---|---|
+| 0 | nothing failed |
+| 1 | something code measured or read fails (with `--strict`, also "check": a place someone should look) |
+| 2 | the input was wrong or could not be read (a damaged run folder, an unreadable file), with the reason on stderr. A crash is never 1 |
+| 3 | nothing failed, but the model could not answer for some check (not signed in, a plan limit, a time-out), or no check could judge anything at all. Those checks say "not checked" |
+
+What a model judged is printed with "(model)" and kept in the JSON (`"by_model": true`),
+and the check's verdict counts it, but it does not make the exit code 1: the same
+screenshot can get another answer on another run. Add `--model-fails` to let it.
 
 A "hint" is a place to look that nothing is counted against: it never makes a check fail
 or ask for a look, and summaries count it apart from problems.

@@ -117,10 +117,22 @@ def _step(run: RunSpace, s: dict[str, Any], probed: dict[str, dict[str, Any]]) -
     return Step(
         name=str(s.get("screen", "")), screen=screen,
         picture=shot.read_bytes if shot is not None and shot.is_file() else None,
-        kind=str(s.get("kind", "")), target=int(s.get("target", -1)),
+        kind=str(s.get("kind", "")), target=whole(s.get("target"), -1),
         action=str(s.get("action", "")), done=bool(s.get("done")),
         text=typed(s), submit=submitted(s), direction=direction(s),
         replayed=bool(s.get("replayed")), probed=_probes(run, s, screen, probed))
+
+
+def whole(value: Any, default: int) -> int:
+    """`value` as a whole number, or `default` when it is missing, null or not a number
+    (a damaged line is read as far as it can be, never a crash)."""
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value)
+    return default
 
 
 def typed(step: Mapping[str, Any]) -> str:

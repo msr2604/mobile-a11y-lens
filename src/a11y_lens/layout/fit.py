@@ -8,7 +8,9 @@ From a screen's elements alone, code can find one of those for certain, and poin
 another:
 
 - off screen (certain): a piece of text or a control whose box reaches past the side of
-  the screen, unless it sits in something that scrolls (a row of chips is meant to).
+  the screen, unless it sits in a row that scrolls sideways (a row of chips is meant to).
+  An item of a list that scrolls up and down is not excused: running past the side is
+  just as lost there.
   Android reports boxes already cut to the screen, so this fires on platforms that do not
 - overlap (to be confirmed): two pieces of text whose boxes run into each other. Boxes
   overlap for innocent reasons too: a link inside a paragraph, a panel drawn over the page
@@ -25,6 +27,7 @@ from typing import Any
 
 from journey_core.screen import Element, Observation
 
+ROW_SHAPE = 2                # a scroller this many times wider than tall scrolls sideways
 OVERLAP_SHARE = 0.25         # of the smaller box, before two texts count as running into each other
 EDGE_SLACK = 2               # pixels a box may reach past the screen before it counts
 MAX_PROBLEMS = 8
@@ -46,8 +49,9 @@ def fit(screen: Observation) -> list[Problem]:
     width = screen.size[0]
     texts = [e for e in screen.elements if e.text.strip() and e.area > 0]
     found: list[Problem] = []
+    rows = [s for s in screen.elements if s.scrollable and s.area > 0 and _row(s)]
     for e in [e for e in screen.elements if e.area > 0 and (e.text.strip() or e.actionable)]:
-        if e.in_list or e.scrollable:
+        if e.scrollable or (e.in_list and any(_within(e, r) for r in rows)):
             continue                 # an item of a row that scrolls sideways may pass the edge
         x1, _, x2, _ = e.bounds
         if width and (x1 < -EDGE_SLACK or x2 > width + EDGE_SLACK):
@@ -60,6 +64,18 @@ def fit(screen: Observation) -> list[Problem]:
                                      f"\"{_name(b)}\" may run into each other", certain=False))
     # running past the bottom is not a problem: that is what scrolling is for
     return found[:MAX_PROBLEMS]
+
+
+def _row(e: Element) -> bool:
+    """A scroller shaped like a row: much wider than tall, so it scrolls sideways."""
+    x1, y1, x2, y2 = e.bounds
+    return (x2 - x1) >= ROW_SHAPE * (y2 - y1)
+
+
+def _within(e: Element, row: Element) -> bool:
+    """`e`'s middle, top to bottom, is inside `row`'s band (its box may run past the row's
+    sides: that is the point)."""
+    return row.bounds[1] <= e.center[1] < row.bounds[3]
 
 
 def _name(e: Element) -> str:

@@ -36,7 +36,8 @@ RAW = {"placeholder": "a placeholder is shown instead of its value"}
 def findings_of(found: LocalizationReview, where: str) -> list[Finding]:
     out = [Finding(kind, SERIOUS, where, f"“{text}”: {RAW[kind]}") for kind, text in found.raw]
     out += [Finding(s.kind, SERIOUS if s.severity == "serious" else MINOR, where,
-                    (f"“{s.words}” ({s.where}): " if s.words else f"{s.where}: ") + s.what)
+                    (f"“{s.words}” ({s.where}): " if s.words else f"{s.where}: ") + s.what,
+                    by_model=True)
             for s in found.seen]
     return out
 

@@ -12,13 +12,16 @@ reviews: one's findings are never filed under the other's name.
 
 Its summary says how many of the texts had their contrast measured. The rest lie over a
 picture, or showed no contrast where they should be, and were left to the model's eye.
+
+Without a model (`Tools.llm` None) it still measures, and says that nothing was looked at.
+A screenshot that cannot be read is not judged, never passed.
 """
 
 from journey_core.llm import LLMError
 from journey_core.screen import signature
 
 from a11y_lens.colors.contrast import can_measure
-from a11y_lens.colors.review import VERSION, ColourReview, review
+from a11y_lens.colors.review import NOT_LOOKED, VERSION, ColourReview, review
 from a11y_lens.module import (
     MINOR,
     SERIOUS,
@@ -38,6 +41,8 @@ from a11y_lens.module import (
 )
 
 STUCK = "colours_stuck"
+NOTHING_MEASURED = ("no text, icon or field could be measured, and no model was asked to "
+                    "look: give the screen's elements, or run it with the model")
 NEEDS_PILLOW = ("colours measures contrast and makes the colour-vision views with Pillow, "
                 "which is not installed: pip install pillow")
 
@@ -57,7 +62,7 @@ def findings_of(found: ColourReview, where: str) -> list[Finding]:
             for p in found.failed_parts if p.kind == "field"]
     out += [Finding(s.kind, SERIOUS if s.severity == "serious" else MINOR, where,
                     f"{s.where}: {s.what}".strip(": ")
-                    + (f" (affects: {', '.join(s.who)})" if s.who else ""))
+                    + (f" (affects: {', '.join(s.who)})" if s.who else ""), by_model=True)
             for s in found.seen]
     return out
 
@@ -76,13 +81,15 @@ def _judge(tools: Tools, walked: Walked) -> Result:
                            "the phone, then walk again")
     findings: list[Finding] = []
     cost, reviewed, skipped, texts, measured, parts = 0.0, 0, 0, 0, 0, 0
+    failing: set[str] = set()                    # the screens with a serious finding
+    looked = True
     for key, step in screens(walked):
         # a screen is reviewed once a command: the same kind of screen with the same words
         memo = ("colours", walked.walk, key,
                 signature(step.screen.elements) if step.screen else "")
         if memo not in tools.memo and step.picture is not None:
             try:
-                found = review(tools.model(), step.picture(),
+                found = review(tools.llm, step.picture(),
                                step.screen.elements if step.screen else (), tools.platform,
                                step.screen.units_per_pixel if step.screen else None)
             except LLMError as err:
@@ -93,19 +100,27 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             cost += found.cost_usd
             tools.memo[memo] = found
         found = tools.memo[memo]
+        if found.unreadable:
+            skipped += 1
+            continue
+        looked = looked and found.looked
         reviewed += 1
         texts += len(found.measured)
         measured += sum(1 for m in found.measured if not (m.over_picture or m.hidden))
         parts += len(found.parts)
-        findings += findings_of(found, step.name)
+        mine = findings_of(found, step.name)
+        if any(f.severity == SERIOUS for f in mine):
+            failing.add(key)                     # two screens of one name are two screens
+        findings += mine
     halted = stuck(walked, STUCK)
     if halted is not None:
         findings.append(halted)
     if not reviewed and halted is None:
         return not_checked("no screenshots to review"
                            + (f"; {skipped} could not be reviewed" if skipped else ""))
-    failing = len({f.where for f in findings if f.severity == SERIOUS})
-    summary = (f"{failing} of {plural(reviewed, 'screen')} fail" if failing
+    if not looked and not texts and not parts and halted is None:
+        return not_checked(NOTHING_MEASURED)
+    summary = (f"{len(failing)} of {plural(reviewed, 'screen')} fail" if failing
                else f"{plural(reviewed, 'screen')} reviewed, none fail")
     if halted is not None:
         summary += "; and the walk could not be finished this way"
@@ -113,6 +128,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         summary += f"; contrast was measured on {measured} of {plural(texts, 'text')}"
     return Result(verdict_of(findings), summary
                   + (f"; {skipped} could not be reviewed" if skipped else "")
+                  + ("" if looked else f"; {NOT_LOOKED}")
                   + cut_short(walked),
                   tuple(findings), {"screens": reviewed, "texts": texts,
                                     "texts_measured": measured, "parts_measured": parts}, cost)
@@ -121,11 +137,16 @@ def _judge(tools: Tools, walked: Walked) -> Result:
 def _judge_shot(tools: Tools, shot: Shot) -> Result:
     if not can_measure():
         return not_checked(NEEDS_PILLOW)
-    found = review(tools.model(), shot.png, shot.screen.elements if shot.screen else (),
+    found = review(tools.llm, shot.png, shot.screen.elements if shot.screen else (),
                    tools.platform, shot.screen.units_per_pixel if shot.screen else None)
+    if found.unreadable:
+        return not_checked(found.summary)
+    if not found.looked and not found.measured and not found.parts:
+        return not_checked(NOTHING_MEASURED)
     findings = findings_of(found, shot.name)
     measured = sum(1 for m in found.measured if not (m.over_picture or m.hidden))
-    return Result(verdict_of(findings), found.summary, tuple(findings),
+    return Result(verdict_of(findings),
+                  found.summary + ("" if found.looked else f"; {NOT_LOOKED}"), tuple(findings),
                   {"texts": len(found.measured), "texts_measured": measured,
                    "parts_measured": len(found.parts), "views": list(found.views),
                    "notes": list(found.notes)}, found.cost_usd)
@@ -136,7 +157,7 @@ COLOURS = Module(
     about="Measured contrast of text, icons and text fields, and each screen as people "
           "with other colour vision see it.",
     who="people with low vision or who see colour differently",
-    judge=_judge, judge_shot=_judge_shot, walks=("light", "dark"),
+    judge=_judge, judge_shot=_judge_shot, walks=("light", "dark"), alone=True,
     # faint text is 1.4.3, a faint icon, outline or state mark 1.4.11. Something that
     # "vanishes" for people who see colour differently is hard for them to see; that is a
     # finding, but no A or AA rule asks for it (1.4.1 is about meaning told by colour

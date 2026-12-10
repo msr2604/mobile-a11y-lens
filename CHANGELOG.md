@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (2026-12-08)
+## 0.2.0 (2026-12-09)
 
 Fixes from a review.
 
@@ -29,6 +29,33 @@ Fixes from a review.
   need walks made by mobile-journeys. README: which findings map to no WCAG rule, the
   18 dp large-text choice, the colour-vision pictures, and what "can take focus" means on
   iOS and Flutter.
+
+From a second review:
+
+- A crash exits 2, never 1: a damaged run folder (`"target": null` in `steps.jsonl`, a
+  screenshot that cannot be read) is bad input, not a failed check. `target` is read as
+  "no target" when it is missing, null or not a number.
+- What a model judged is marked (`Finding.by_model`, printed as "(model)") and no longer
+  makes the exit code 1 on its own: only what code measured or read does, unless
+  `--model-fails` is given. Results and verdicts are unchanged; `verdict_of` takes
+  `models_count=False` for the verdict of code alone.
+- `--no-model` still measures contrast: `colours` works without a model and says that
+  nothing was looked at. `list` shows it as "partly"; `Module.alone` and `without_model`
+  in `list --json` say so.
+- When no check could judge anything, the exit code is 3, not 0.
+- A screenshot that cannot be read is "not checked" in `colours`, never "passes". Texts
+  past the first 150 on a screen are said in the notes, not dropped in silence.
+- A tappable row drawn over a text no longer hides that text from the contrast check; a
+  panel much taller than the text still does. Large text is sized from the letters'
+  own colour, so an icon beside it does not make it count as large.
+- `layout`: a row of an up-and-down list that runs past the side of the screen is
+  reported; only a row that scrolls sideways is excused.
+- `colours` counts failing screens by screen, not by name: two articles both named
+  "Article" are two screens.
+- `--want` starts the model only when `reader` runs. `Tools.model()` raises
+  `NoModelError` (an `LLMError` and a `RuntimeError`), so a caller says "not checked".
+- README: the exit codes in a table. SECURITY.md: typed field text is sent with the
+  screen.
 
 ## 0.1.0 (2026-12-08)
 

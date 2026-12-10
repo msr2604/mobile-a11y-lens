@@ -19,6 +19,9 @@ Two halves, kept apart on purpose:
 
 The verdict is set by code from the two: "fails" when a measured contrast fails or the
 model reports something serious, "check" for lesser findings, "passes" otherwise.
+
+Without a model (`llm` None) the measured half is done all the same and the verdict is
+that of the measurements; the notes say that nothing was looked at.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -28,7 +31,7 @@ from journey_core.llm import LLM, Request, ask_with_retry
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Element
 
-from a11y_lens.colors.contrast import TextContrast, can_measure, measure
+from a11y_lens.colors.contrast import UNREADABLE, TextContrast, can_measure, measure
 from a11y_lens.colors.parts import PartContrast, measure_parts
 from a11y_lens.colors.vision import KINDS, WHO, simulate
 from a11y_lens.module import parse_seen
@@ -120,6 +123,8 @@ class ColourReview:
     notes: tuple[str, ...] = ()  # what could not be done, and why
     cost_usd: float = 0.0
     version: str = VERSION
+    looked: bool = True          # a model looked at the screen (False: measured only)
+    unreadable: bool = False     # the screenshot could not be read: nothing was judged
 
     @property
     def failed(self) -> list[TextContrast]:
@@ -141,7 +146,12 @@ class ColourReview:
                 "notes": list(self.notes), "cost_usd": round(self.cost_usd, 4)}
 
 
-def review(llm: LLM, png: bytes,
+NOT_LOOKED = ("no model was asked, so only contrast was measured: meaning told by colour "
+              "alone, text over pictures and text with something drawn over it were not "
+              "looked at")
+
+
+def review(llm: LLM | None, png: bytes,
            elements: tuple[Element, ...] | list[Element] = (),
            platform: PlatformProfile = ANDROID,
            units_per_pixel: float | None = None) -> ColourReview:
@@ -149,14 +159,22 @@ def review(llm: LLM, png: bytes,
     contrast of each text is measured, without them only the model's view is given.
     `platform`: the one the screen is from (its names for sheets, dialogs, drawers).
     `units_per_pixel`: the screen's density as the device reported it, when known."""
-    notes = []
-    measured = measure(png, elements, units_per_pixel, platform) if elements else []
+    notes: list[str] = []
+    measured = measure(png, elements, units_per_pixel, platform, notes) if elements else []
+    if any(n.startswith(UNREADABLE) for n in notes) or not png:
+        return ColourReview(verdict=PASSES, summary=UNREADABLE, notes=tuple(notes),
+                            looked=False, unreadable=True)
     parts = measure_parts(png, elements, platform) if elements else []
     if not elements:
         notes.append("no screen elements were given, so contrast was not measured: give "
                      "them to measure text, icons and text fields")
     elif not can_measure():
         notes.append("Pillow is not installed, so contrast was not measured")
+    if llm is None:
+        verdict = _verdict(measured, [], parts)
+        return ColourReview(verdict=verdict, summary=_measured_summary(measured, parts),
+                            measured=measured, parts=parts, notes=(*notes, NOT_LOOKED),
+                            looked=False)
     views = [(kind, picture) for kind in KINDS if (picture := simulate(png, kind))]
     if not views:
         notes.append("the colour-vision views could not be made (Pillow is not installed); "
@@ -194,6 +212,15 @@ def review(llm: LLM, png: bytes,
                         measured=measured, parts=parts,
                         seen=seen, views=tuple(kind for kind, _ in views), notes=tuple(notes),
                         cost_usd=reply.cost_usd)
+
+
+def _measured_summary(measured: list[TextContrast], parts: list[PartContrast]) -> str:
+    failed = sum(1 for m in measured if not m.passes)
+    weak = sum(1 for p in parts if not p.passes)
+    if not measured and not parts:
+        return "nothing could be measured"
+    return (f"measured {len(measured)} texts and {len(parts)} icons or fields: "
+            f"{failed} texts and {weak} parts under the contrast rule")
 
 
 def _verdict(measured: list[TextContrast], seen: list[Seen],

@@ -86,11 +86,19 @@ def ink_of(colours: list[tuple[int, RGB]], background: RGB) -> RGB:
     return ranked[-1][1] if ranked else background
 
 
-def ink_height(box: Any, background: RGB) -> int:
+def ink_height(box: Any, background: RGB, ink: RGB | None = None) -> int:
     """How tall the letters are, in pixels: the rows of the box that hold anything clearly
-    different from the background. For one line of text that is close to its size."""
+    different from the background, or, given the letters' `ink`, close to it, so an icon
+    of another colour beside the text does not make the text look larger than it is. For
+    one line of text that is close to its size."""
     chops = importlib.import_module("PIL.ImageChops")
-    plain = importlib.import_module("PIL.Image").new("RGB", box.size, background)
+    image = importlib.import_module("PIL.Image")
+    if ink is not None:
+        near = chops.difference(box, image.new("RGB", box.size, ink)).convert("L")
+        found = near.point(lambda v: 255 if v < 48 else 0).getbbox()
+        if found:
+            return int(found[3] - found[1])
+    plain = image.new("RGB", box.size, background)
     differs = chops.difference(box, plain).convert("L").point(lambda v: 255 if v > 48 else 0)
     bounds = differs.getbbox()
     return bounds[3] - bounds[1] if bounds else 0

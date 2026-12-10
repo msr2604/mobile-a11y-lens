@@ -84,6 +84,9 @@ LARGE_TEXT_CHARS = 40        # ...in a box of one line: longer text wraps and ca
 HIDDEN = 1.5                 # below this ratio nothing readable is drawn in the box
 BUSY_COLOURS = 60            # more distinct colours than this: a picture, not a flat ground
 MAX_BOXES = 150
+UNREADABLE = "the screenshot could not be read as a picture"
+ROW_COVER = 3                # a box holding the text, at most this many times its height, is
+#                              its row (made tappable), not something drawn over it
 # An open layer (a bottom sheet, a dialog, a drawer) the page beneath is shaded under is
 # known by the platform's ids and classes (PlatformProfile: layer_ids, drawer_kinds...).
 DRAWER_SHARE = 0.4           # an open drawer is at least this share of its layout's width
@@ -112,14 +115,18 @@ def can_measure() -> bool:
 
 def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
             points_per_pixel: float | None = None,
-            platform: PlatformProfile = ANDROID) -> list[TextContrast]:
+            platform: PlatformProfile = ANDROID,
+            notes: list[str] | None = None) -> list[TextContrast]:
     """The contrast of every piece of text on the screen, lowest first. Empty when Pillow
-    is not installed or the picture cannot be read."""
+    is not installed or the picture cannot be read. What could not be measured is said in
+    `notes`, when given: a picture that could not be read, texts past MAX_BOXES."""
+    said = notes if notes is not None else []
     if not can_measure() or not png:
         return []
     try:
         image = importlib.import_module("PIL.Image").open(io.BytesIO(png)).convert("RGB")
-    except Exception:
+    except Exception as err:                     # Pillow raises many kinds for a bad file
+        said.append(f"{UNREADABLE}: {type(err).__name__}")
         return []
     width, height = image.size
     # without the density the device reported, a typical phone of the platform is assumed
@@ -130,6 +137,8 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
     under = beneath(listed, image.size, platform)
     texts = [e for e in listed if e.text.strip() and not e.password and e.enabled
              and not e.kind.endswith(platform.not_text_kinds)]
+    if len(texts) > MAX_BOXES:
+        said.append(f"only the first {MAX_BOXES} of {len(texts)} texts were measured")
     for e in texts[:MAX_BOXES]:
         x1, y1, x2, y2 = (max(0, e.bounds[0]), max(0, e.bounds[1]),
                           min(width, e.bounds[2]), min(height, e.bounds[3]))
@@ -154,7 +163,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         measured = ratio(ink, background)
         at = place[id(e)]
         one_line = "\n" not in e.text and len(e.text) <= LARGE_TEXT_CHARS
-        font = ink_height(box, background) * scale / ink_share(e.text)
+        font = ink_height(box, background, ink) * scale / ink_share(e.text)
         needed = LARGE if one_line and font >= LARGE_TEXT_POINTS else NORMAL
         # Beneath an open drawer, sheet or dialog the page may be under a shade, or may not
         # (a panel that draws none): code cannot tell. Text that is clear enough even so is
@@ -186,13 +195,19 @@ def ink_share(text: str) -> float:
 
 
 def covered(e: Element, later: list[Element]) -> bool:
-    """Something drawn after `e` lies over its middle, and is not a part of it."""
+    """Something drawn after `e` lies over its middle, and is not a part of it. A box of
+    the same row that holds all of the text (the row made tappable, a see-through layer
+    for touches) is not taken for a cover: were it opaque, the text's own box would show
+    almost no contrast, which is caught on its own. A panel much taller than the text (a
+    sheet over the page) is."""
     cx, cy = e.center
     x1, y1, x2, y2 = e.bounds
     for o in later:
         ox1, oy1, ox2, oy2 = o.bounds
         inside = ox1 >= x1 and oy1 >= y1 and ox2 <= x2 and oy2 <= y2
-        if not inside and o.area > 0 and ox1 <= cx < ox2 and oy1 <= cy < oy2:
+        row = (ox1 <= x1 and oy1 <= y1 and ox2 >= x2 and oy2 >= y2
+               and oy2 - oy1 <= ROW_COVER * max(1, y2 - y1))
+        if not inside and not row and o.area > 0 and ox1 <= cx < ox2 and oy1 <= cy < oy2:
             return True
     return False
 

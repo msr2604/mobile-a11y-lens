@@ -33,7 +33,7 @@ NO_WORDS = ("these screens give no words to read (the app draws its text as a pi
 def _result(found: WordsReview, facts: dict[str, object]) -> Result:
     findings = [Finding(s.kind, SERIOUS if s.severity == "serious" else MINOR, s.screen,
                         f"“{s.words}”: {s.why}" + (f" Plainer: “{s.plainer}”"
-                                                   if s.plainer else ""))
+                                                   if s.plainer else ""), by_model=True)
                 for s in found.seen]
     return Result(verdict_of(findings), found.summary, tuple(findings), facts,
                   found.cost_usd)

@@ -38,7 +38,7 @@ LOOK = ("did_not_grow",)         # kinds that are never more than a place to loo
 def findings_of(found: LayoutReview, where: str) -> list[Finding]:
     out = [Finding(p.kind, SERIOUS, where, p.detail) for p in found.problems]
     out += [Finding(s.kind, SERIOUS if s.severity == "serious" and s.kind not in LOOK
-                    else MINOR, where, f"{s.where}: {s.what}".strip(": "))
+                    else MINOR, where, f"{s.where}: {s.what}".strip(": "), by_model=True)
             for s in found.seen]
     return out
 

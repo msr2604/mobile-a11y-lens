@@ -32,7 +32,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from journey_core.llm import LLM
+from journey_core.llm import LLM, LLMError
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Observation, kind_of, signature
 
@@ -50,6 +50,8 @@ class Finding:
     severity: str                # blocks, serious, minor, hint
     where: str                   # the screen, the step, the place on the screen
     detail: str                  # what is wrong, in plain words
+    by_model: bool = False       # a model's judgement, not measured or read by code: a run
+    #                              may weigh it as advice rather than as a failure
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -69,8 +71,10 @@ class Result:
                 "cost_usd": round(self.cost_usd, 4)}
 
 
-def verdict_of(findings: tuple[Finding, ...] | list[Finding]) -> str:
-    """The verdict a list of findings adds up to."""
+def verdict_of(findings: tuple[Finding, ...] | list[Finding], models_count: bool = True) -> str:
+    """The verdict a list of findings adds up to. With `models_count` False, findings a
+    model made (`by_model`) are left out: the verdict of what code measured alone."""
+    findings = [f for f in findings if models_count or not f.by_model]
     if any(f.severity in (BLOCKS, SERIOUS) for f in findings):
         return FAILS
     return CHECK if any(f.severity == MINOR for f in findings) else PASSES
@@ -255,6 +259,11 @@ class Shot:
     options: Mapping[str, str] = field(default_factory=dict)   # e.g. {"want": "my tabs"}
 
 
+class NoModelError(LLMError, RuntimeError):
+    """A module asked for the model and none was given (`--no-model`, or a caller that
+    passes none). An LLMError, so whatever runs modules says "not checked" for that one."""
+
+
 @dataclass(slots=True)
 class Tools:
     """What a module may use while it judges."""
@@ -268,7 +277,7 @@ class Tools:
 
     def model(self) -> LLM:
         if self.llm is None:
-            raise RuntimeError("this module needs a model and none was given")
+            raise NoModelError("this module needs a model and none was given")
         return self.llm
 
 
@@ -288,6 +297,8 @@ class Module:
     reference: bool = False                      # it needs the light walk of the same journey
     #                                              too: one is made if there is none
     uses_model: bool = True
+    alone: bool = False                          # with no model, it still judges part of
+    #                                              what it can (colours measures contrast)
     opt_in: bool = False                         # runs only when named: never by default,
     #                                              never as part of "all"
     view: Any = None                             # a way of perceiving for a walk of its own
@@ -304,6 +315,7 @@ class Module:
         """What a person choosing modules needs to know."""
         return {"key": self.key, "label": self.label, "about": self.about, "who": self.who,
                 "walk": self.walk, "walks": list(self.walks), "uses_model": self.uses_model,
+                "without_model": not self.uses_model or self.alone,
                 "version": self.version,
                 "opt_in": self.opt_in,
                 "journeys": self.judge is not None, "screenshots": self.judge_shot is not None,
