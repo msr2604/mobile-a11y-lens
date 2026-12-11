@@ -1,5 +1,13 @@
 # Changelog
 
+## (unreleased)
+
+- **New: `shot --heard heard.json`.** The `reader` check can judge what the real TalkBack
+  said (the file `journey-walker listen --out` writes). A stop where TalkBack said only
+  "Button" or "Unlabeled" is serious. On a whole-screen listen, a name the simulated
+  reader expected and TalkBack never said is a hint. A listen alone, with no screen file,
+  is enough for the reader.
+
 ## 0.2.1 (2026-12-10)
 
 - **New: a plain Android screen dump works as the screen file.** `shot PICTURE.png --screen

@@ -7,7 +7,7 @@ words. With `--no-model`, a check that needs a model says "not checked".
 
 | Check | What it finds | Needs a model? |
 |---|---|---|
-| `reader` | what a screen reader would say (predicted); controls with no name, vague or repeated names, small targets, jumpy reading order | No for the audit. Yes to pick by ear (`--want`, or replaying a walk) |
+| `reader` | what a screen reader would say (predicted); controls with no name, vague or repeated names, small targets, jumpy reading order | No for the audit. Yes to pick by ear (`--want`, or replaying a walk). With `--heard`, also what the real TalkBack said |
 | `by-ear` (opt-in, walks) | whether a walk made with no picture got to the end | No call here; the walk it reads was made with a model |
 | `keys` | controls that do not say they can take focus; finger-only gestures | No |
 | `colours` | text, icon and field contrast from the pixels; meaning by colour alone; faint text | Contrast: no (needs Pillow). Colour-only meaning: yes |
