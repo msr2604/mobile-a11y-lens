@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 (2026-12-10)
 
 - **New: a plain Android screen dump works as the screen file.** `shot PICTURE.png --screen
   home.xml` takes the XML that `adb shell uiautomator dump` writes, so a screenshot and a
