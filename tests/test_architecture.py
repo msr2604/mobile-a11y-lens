@@ -38,11 +38,12 @@ ALLOWED: dict[str, set[str]] = {
 # What each part may use of journey_core. A check sees what a screen is, the platform's
 # profile and the model interface: never a phone, a journey list or a run folder.
 CORE_ALLOWED: dict[str, set[str]] = {
-    "module": {"screen", "platform", "llm"},
+    "module": {"heard", "screen", "platform", "llm"},
     **{check: {"screen", "platform", "llm"} for check in CHECKS},
+    "screenreader": {"heard", "screen", "platform", "llm"},
     "modules": {"errors"},
     "reading": {"errors", "record", "screen", "workspace"},
-    "cli": {"errors", "llm", "platform", "screen", "workspace"},
+    "cli": {"errors", "heard", "llm", "platform", "screen", "workspace"},
     "__init__": set(),
     "__main__": set(),
 }
@@ -100,17 +101,18 @@ def test_parts_use_only_what_they_are_allowed() -> None:
 
 
 def test_every_check_stands_alone() -> None:
-    """Any check can be lifted out with the contract, the screen types, the platform
-    profiles and (where it uses a model) the model interface; none knows another check,
+    """Any check can be lifted out with the contract, the screen types (and what a real
+    screen reader said on a screen), the platform profiles and (where it uses a model) the
+    model interface; none knows another check,
     the list of checks, a run folder or the command line."""
     for check in sorted(CHECKS):
         files = list((ROOT / check).rglob("*.py"))
         used = set().union(*(_uses(p, PACKAGE) for p in files)) - {check}
         assert used <= {"module"}, (check, used)
         core = set().union(*(_uses(p, CORE) for p in files))
-        assert core <= {"screen", "llm", "platform"}, (check, core)
+        assert core <= {"heard", "screen", "llm", "platform"}, (check, core)
     assert _uses(ROOT / "module.py", PACKAGE) == set()
-    assert _uses(ROOT / "module.py", CORE) <= {"screen", "llm", "platform"}
+    assert _uses(ROOT / "module.py", CORE) <= {"heard", "screen", "llm", "platform"}
 
 
 def test_the_package_needs_nothing_outside_the_standard_library_and_journey_core() -> None:

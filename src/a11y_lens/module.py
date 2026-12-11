@@ -32,6 +32,7 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from journey_core.heard import Heard
 from journey_core.llm import LLM, LLMError
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Observation, kind_of, signature
@@ -269,6 +270,7 @@ class Shot:
     screen: Observation | None = None            # its elements, when they were saved
     name: str = "this screen"
     options: Mapping[str, str] = field(default_factory=dict)   # e.g. {"want": "my tabs"}
+    heard: Heard | None = None                   # what the real screen reader said there
 
 
 class NoModelError(LLMError, RuntimeError):

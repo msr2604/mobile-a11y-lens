@@ -18,6 +18,7 @@ full walk. It runs only when it is named.
 from dataclasses import replace
 from typing import Any
 
+from journey_core.heard import Heard
 from journey_core.llm import LLMError
 
 from a11y_lens.module import (
@@ -45,6 +46,7 @@ from a11y_lens.module import (
 from a11y_lens.screenreader.audit import BLOCKS as AUDIT_BLOCKS
 from a11y_lens.screenreader.audit import Finding as Problem
 from a11y_lens.screenreader.audit import audit
+from a11y_lens.screenreader.heard import judge_heard
 from a11y_lens.screenreader.view import ByEar
 from a11y_lens.screenreader.walk import (
     BLOCKED,
@@ -141,17 +143,26 @@ def _judge(tools: Tools, walked: Walked) -> Result:
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:
     if shot.screen is None:
+        if shot.heard is not None:
+            return _judge_heard_only(shot.heard, shot.name)
         return not_checked("a picture alone does not say what a screen reader would read: "
-                           "give the screen's elements too")
+                           "give the screen's elements, or what TalkBack said there")
     report = audit(shot.screen, platform=tools.platform)
     findings = [Finding(f.kind, severity_of(f), shot.name, f.detail) for f in report.findings]
-    if not report.stops and not findings:
+    if not report.stops and not findings and shot.heard is None:
         # nothing to read out is an empty or broken screen file, not a screen with no problem
         return not_checked(NOTHING_TO_READ)
     summary = (f"a simulated screen reader stops on {plural(len(report.stops), 'item')}; "
                + problems(findings)
                + (f"; {plural(len(report.embedded), 'item')} in {EMBEDDED} not judged"
                   if report.embedded else ""))
+    real: dict[str, Any] = {}
+    if shot.heard is not None:
+        more, sentence, real = judge_heard(shot.heard, [s.text for s in report.stops],
+                                           shot.name)
+        findings += more
+        summary += f". {sentence[0].upper()}{sentence[1:]}" + (
+            f": {problems(more)}" if more else "")
     cost = 0.0
     unheard: LLMError | None = None              # why nothing listened for `want`
     want = shot.options.get("want", "")
@@ -174,7 +185,7 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
                                                            else "nothing fits")
     verdict = FAILS if any(f.severity in (BLOCKS, SERIOUS) for f in findings) else (
         CHECK if any(f.severity != HINT for f in findings) else PASSES)
-    facts: dict[str, Any] = {"stops": [s.text for s in report.stops]}
+    facts: dict[str, Any] = {"stops": [s.text for s in report.stops], **real}
     if unheard is not None:
         if verdict == PASSES:
             raise unheard                        # code found nothing either: not checked
@@ -184,6 +195,16 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
         if failed:
             facts[MODEL_FAILED] = 1
     return Result(verdict, summary, tuple(findings), facts, cost)
+
+
+def _judge_heard_only(heard: Heard, name: str) -> Result:
+    """One screen known only by what the real screen reader said there."""
+    findings, sentence, facts = judge_heard(heard, [], name)
+    if not heard.stops:
+        return not_checked(sentence)
+    verdict = FAILS if findings else PASSES
+    return Result(verdict, sentence + (f"; {problems(findings)}" if findings else ""),
+                  tuple(findings), facts, 0.0)
 
 
 def _judge_by_ear(tools: Tools, walked: Walked) -> Result:

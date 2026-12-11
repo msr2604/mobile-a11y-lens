@@ -2,6 +2,7 @@
 
     a11y-lens list                                   the checks, who they help, model or not
     a11y-lens shot home.png --screen home.json       judge one screenshot
+    a11y-lens shot home.png --heard heard.json       ... with what the real TalkBack said
     a11y-lens walk runs/20261208-0901 --journey search   judge one walked journey
 
 Every command answers in the same shape. With `--json`:
@@ -56,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from journey_core.errors import ConfigError, JourneyError, LLMError, PlanLimitError
+from journey_core.heard import Heard, heard_from_dict
 from journey_core.llm import BACKENDS, LLM, backend_from
 from journey_core.llm import make_llm as make_backend_llm
 from journey_core.platform import profile_for
@@ -191,6 +193,9 @@ def parser() -> argparse.ArgumentParser:
     shot.add_argument("--screen", type=Path, default=None,
                       help="the screen's elements: the XML from `adb shell uiautomator "
                            "dump`, or JSON as journey_core.screen.screen_to_dict writes it")
+    shot.add_argument("--heard", type=Path, default=None, metavar="HEARD.json",
+                      help="reader: what the real TalkBack said on this screen, as "
+                           "`journey-walker listen --out` writes it")
     shot.add_argument("--want", default="",
                       help="reader: something to find on the screen by ear (uses the model)")
     shot.add_argument("--language", default="",
@@ -256,6 +261,7 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM | None) -> int:
     if not args.picture.is_file():
         raise ConfigError(f"{args.picture} is not a file")
     screen = load_screen(args.screen) if args.screen else None
+    heard = load_heard(args.heard) if args.heard else None
     chosen = shot_picks(args.check, args.language)
     if args.want and args.no_model:
         raise ConfigError("--want asks the model to listen, and --no-model was given")
@@ -266,6 +272,7 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM | None) -> int:
                               "give one")
     keys = {p.module.key for p in chosen}
     for flag, value, used_by in (("--want", args.want, "reader"),
+                                 ("--heard", args.heard, "reader"),
                                  ("--language", args.language, "localization")):
         if value and used_by not in keys:
             print(f"a11y-lens: {flag} is used only by {used_by}, which is not among the "
@@ -277,10 +284,12 @@ def _shot(args: argparse.Namespace, make_llm: MakeLLM | None) -> int:
     for p in chosen:
         options = {**p.options, **({"want": args.want} if args.want else {}),
                    **({"language": args.language} if args.language else {})}
-        shot = Shot(png=png, screen=screen, name=args.picture.stem, options=options)
+        shot = Shot(png=png, screen=screen, name=args.picture.stem, options=options,
+                    heard=heard)
         results[p.key] = (p, runner.run(p, partial(_one_shot, p, tools, shot)))
     about = {"kind": "shot", "picture": str(args.picture),
              "screen": str(args.screen) if args.screen else None,
+             **({"heard": str(args.heard)} if args.heard else {}),
              "platform": tools.platform.name}
     return _report(args, about, results, runner)
 
@@ -310,6 +319,17 @@ def _one_shot(p: Pick, tools: Tools, shot: Shot) -> Result:
     if p.module.judge_shot is None:
         return not_checked(f"{p.module.key} judges walked journeys, not single screenshots")
     return p.module.judge_shot(tools, shot)
+
+
+def load_heard(path: Path) -> Heard:
+    """What the real screen reader said, from the file `journey-walker listen` writes."""
+    try:
+        return heard_from_dict(json.loads(path.read_text(encoding="utf-8")))
+    except OSError as err:
+        raise ConfigError(f"{path}: could not be read ({err.strerror})") from None
+    except ValueError as err:
+        raise ConfigError(f"{path}: not a listen from `journey-walker listen` ({err})"
+                          ) from None
 
 
 def load_screen(path: Path) -> Observation:
