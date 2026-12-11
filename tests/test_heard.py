@@ -85,3 +85,13 @@ def test_a_file_that_is_not_a_listen_is_said_plainly(tmp_path: Path,
     said.write_text("{}", encoding="utf-8")
     assert main(["shot", str(picture), "--heard", str(said), "--no-model"]) == 2
     assert "not a listen" in capsys.readouterr().err
+
+
+def test_talkback_s_full_stops_between_parts_do_not_count() -> None:
+    """From a real listen in Android Settings: the simulated reader puts a space where
+    TalkBack says ". "."""
+    listen = heard("Security & privacy. App security, device lock, permissions",
+                   "About emulated device. sdk_gphone64_arm64")
+    assert not_heard(listen, ["Security & privacy App security, device lock",
+                              "About emulated device sdk_gphone64_arm64",
+                              "Battery 100%"]) == ["Battery 100%"]

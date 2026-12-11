@@ -60,7 +60,14 @@ def says_nothing(text: str) -> bool:
 def not_heard(heard: Heard, predicted: list[str]) -> list[str]:
     """The names the simulated reader predicted that the real one never said. Only a
     stop's name counts (before its first comma), and only one with letters in it."""
-    said = " ".join(stop.text.lower() for stop in heard.stops)
+    said = f" {' '.join(_words(stop.text) for stop in heard.stops)} "
     names = [p.split(",")[0].strip() for p in predicted]
     return [n for n in dict.fromkeys(names)
-            if any(c.isalpha() for c in n) and not says_nothing(n) and n.lower() not in said]
+            if any(c.isalpha() for c in n) and not says_nothing(n)
+            and f" {_words(n)} " not in said]
+
+
+def _words(text: str) -> str:
+    """Only the words, in order: TalkBack joins a name's parts with ". " where the
+    simulated reader puts a space, so punctuation and spacing do not count."""
+    return " ".join(re.findall(r"\w+", text.lower()))
