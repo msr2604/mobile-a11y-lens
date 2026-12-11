@@ -2,6 +2,7 @@
 
 ## (unreleased)
 
+- Needs mobile-journey-core 0.1.3 (for `journey_core.heard`).
 - **New: `shot --heard heard.json`.** The `reader` check can judge what the real TalkBack
   said (the file `journey-walker listen --out` writes). A stop where TalkBack said only
   "Button" or "Unlabeled" is serious. On a whole-screen listen, a name the simulated
