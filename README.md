@@ -48,7 +48,7 @@ the words. `reader` predicts what a screen reader would say; it is not a TalkBac
 | | What |
 |---|---|
 | **You give** | a PNG, plus `--screen`: the XML from `adb shell uiautomator dump`, or a screen JSON. Or a run folder: `walk RUN --journey ID` |
-| **You get** | a table, or `--json` (starts `{"a11y_lens": "0.2.1", ...`): per check a verdict, summary and findings |
+| **You get** | a table, or `--json` (starts `{"a11y_lens": "0.2.2", ...`): per check a verdict, summary and findings |
 | **Exit code** | 0 nothing failed · 1 something failed · 2 bad input · 3 the model could not answer, or nothing was judged |
 | **Needs** | Python 3.12+; Pillow for contrast; for model checks, `claude` signed in, or `--backend api` with `ANTHROPIC_API_KEY` |
 

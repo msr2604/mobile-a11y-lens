@@ -1,6 +1,6 @@
 # Changelog
 
-## (unreleased)
+## 0.2.2 (2026-12-11)
 
 - Needs mobile-journey-core 0.1.3 (for `journey_core.heard`).
 - **New: `shot --heard heard.json`.** The `reader` check can judge what the real TalkBack

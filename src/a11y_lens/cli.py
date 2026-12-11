@@ -7,7 +7,7 @@
 
 Every command answers in the same shape. With `--json`:
 
-    {"a11y_lens": "0.2.1",
+    {"a11y_lens": "0.2.2",
      "input":   {"kind": "shot" | "walk", ...what was judged},
      "results": {"colours": {"module": "colours", "label": ..., "walk": ..., "version": ...,
                              "verdict": ..., "summary": ..., "findings": [...],
