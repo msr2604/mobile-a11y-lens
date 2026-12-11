@@ -4,35 +4,31 @@ Is a screen properly shown in the language it was asked for?
 
 | Item | What |
 |---|---|
-| **Takes in** | one screenshot of the app in a language, the screen's elements, and (when known) the texts of the same journey in the app's first language |
-| **Gives back** | words left untranslated, translations that do not fit, placeholders shown raw, wrong formats, a screen not mirrored for right-to-left languages |
-| **Module** | `localization:CODE` (opt-in): `localization:fr`, `localization:ar` |
-| **Uses a model** | to look at the picture; raw placeholders and unchanged texts are found by code |
-| **Depends on** | `a11y_lens.module`; from `journey_core`: `screen`, `llm` (the model interface) |
-
-## Use it alone
-
-```bash
-a11y-lens shot shot.png --screen shot.json --check localization --language fr
-a11y-lens walk walks/language-fr/runs/RUN --journey search --check localization:fr
-```
+| **Takes in** | a screenshot of the app in a language, its elements, and (if known) the first language's texts |
+| **Gives back** | untranslated words, text that does not fit, raw placeholders, wrong formats, no right-to-left mirroring |
+| **Module** | `localization:CODE` (opt-in), such as `localization:fr` or `--language fr` |
+| **Uses a model** | yes. Code spots raw placeholders, but the check runs only with a model |
+| **Depends on** | `a11y_lens.module`; from `journey_core`: `screen`, `llm` |
 
 ```python
 from a11y_lens.localization import leftovers, same_as
 
 print(leftovers(["Bonjour %1$s", "settings_title", "Rechercher"]))
-# [('placeholder', 'Bonjour %1$s'), ('raw_key', 'settings_title')]
-print(same_as(["Rechercher", "Settings"], {"Settings", "Search"}))   # ['Settings']
+# [('placeholder', 'Bonjour %1$s')]
+print(same_as(["Rechercher", "Settings"], {"Settings", "Search"}))
+# ['Settings']
 ```
 
-## Where the pictures come from
+## 🧭 Who finds what
 
-Something else shows each screen in the language and takes the picture. In mobile-journeys
-no journey is walked in another language (its safety guard reads words, and in another
-language it cannot): the app's own language is switched for a moment on each screen of the
-saved route, the screen is photographed, and the language is put back.
+| Who | What |
+|---|---|
+| code | a placeholder shown raw: it fails |
+| code, then model | text shaped like a key name, or the same as in the first language |
+| model | anything else not properly in the language |
 
-## Inside
+Something else switches the app's language and takes the picture.
 
-`texts.py` what code can tell · `review.py` one screenshot reviewed · `module.py` the
-module
+## 📦 Inside
+
+`texts.py` what code can tell · `review.py` one screenshot · `module.py` the module
