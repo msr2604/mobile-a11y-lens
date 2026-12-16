@@ -312,9 +312,10 @@ def test_the_localization_module_judges_a_walk_in_a_language_or_one_shot() -> No
                     options={"language": "fr"}, reference=plain,
                     steps=(step(screen(el(0, "Settings", resource_id="a:id/s"))),))
     result = module.judge(Tools(quiet(seen, said)), walked)
-    assert result.verdict == FAILS
+    # the app may keep the word on purpose: a place to look, however sure the model is
+    assert result.verdict == CHECK
     assert [(f.kind, f.severity, f.where) for f in result.findings] == [
-        ("untranslated", SERIOUS, "Home")]
+        ("untranslated", MINOR, "Home")]
     assert "- Settings" in seen[0].prompt                    # the light walk's words were used
     assert result.facts == {"language": "fr", "screens": 1}
     no_language = module.judge(Tools(quiet()), Walked("a", "A", ended="completed"))

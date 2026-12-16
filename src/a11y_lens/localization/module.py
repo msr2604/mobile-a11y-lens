@@ -36,9 +36,15 @@ NO_LANGUAGE = ("say which language the screen should be in: a tag like fr, ar or
 RAW = {"placeholder": "a placeholder is shown instead of its value"}
 
 
+# An app may keep words in another language on purpose (an article's own, a name), and a
+# picture does not say which: a place to look, never a failure.
+LOOK = ("untranslated",)
+
+
 def findings_of(found: LocalizationReview, where: str) -> list[Finding]:
     out = [Finding(kind, SERIOUS, where, f"“{text}”: {RAW[kind]}") for kind, text in found.raw]
-    out += [Finding(s.kind, SERIOUS if s.severity == "serious" else MINOR, where,
+    out += [Finding(s.kind, SERIOUS if s.severity == "serious" and s.kind not in LOOK
+                    else MINOR, where,
                     (f"“{s.words}” ({s.where}): " if s.words else f"{s.where}: ") + s.what,
                     by_model=True)
             for s in found.seen]

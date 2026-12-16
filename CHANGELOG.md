@@ -7,7 +7,8 @@ what the check got wrong. Results judged with an older version should be judged 
 
 - **localization**: an app that stays in its first language is "not checked", with one
   sentence why. It used to be a serious finding for every text, also for apps that do not
-  have that language.
+  have that language. Words that look untranslated are now "to check": an app may keep
+  them on purpose, and a picture does not say so.
 - **reader, colours**: what an app keeps from screen readers (a closed side menu) is not
   read out, and its contrast is never failed by code. Needs a walk that recorded it.
 - **colours**: text under the keyboard or off the screen is not measured. On iOS a text's
