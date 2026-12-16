@@ -68,7 +68,8 @@ NOTHING_TO_READ = ("the screen's elements hold nothing a screen reader would sto
                    "screen file is empty, or it is not this screen's")
 VERDICT = {CAN: PASSES, HARD: CHECK, BLOCKED: FAILS}
 SEVERITY = {"unlabeled": BLOCKS, "lost": BLOCKS, "misled": MINOR}
-HINTS = ("tight_target",)        # smaller than the platforms advise, but within the rule
+# smaller than the platforms advise, but within the rule; an order that only may be wrong
+HINTS = ("tight_target", "order_jump")
 
 
 def severity_of(found: Problem) -> str:

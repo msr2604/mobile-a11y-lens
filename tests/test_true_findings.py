@@ -115,6 +115,17 @@ def test_what_the_keyboard_covers_is_not_measured() -> None:
     assert shot_verdict(covered, Tools(None)) == ("not checked", [])
 
 
+def test_a_gradient_where_the_text_was_is_not_faint_text() -> None:
+    """Pocket Casts: the list behind the player was measured on the player's gradient."""
+    image = pytest.importorskip("PIL.Image").new("RGB", SIZE)
+    for x in range(SIZE[0]):
+        image.paste((90 + x // 12, 90 + x // 12, 100), (x, 0, x + 1, SIZE[1]))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    found = measure(out.getvalue(), (el(0, "1h 16m", clickable=False, bounds=(0, 400, 1000, 480)),))
+    assert [m.passes for m in found] == [None]
+
+
 # ---- iOS -------------------------------------------------------------------------------------
 def test_on_ios_the_words_of_a_text_are_measured_as_text() -> None:
     label = Element(0, "StaticText", desc="SHOW ALL", bounds=BOX)
@@ -185,6 +196,19 @@ def test_a_row_half_under_the_tab_bar_is_not_a_small_one() -> None:
     row = (0, 2180, 1080, 2216)
     assert "small_target" in small(row, (0, 2217, 1080, 2300))
     assert "small_target" not in small(row, (0, 2216, 1080, 2400))
+
+
+def test_what_is_left_of_a_control_scrolled_away_is_not_its_size() -> None:
+    tab = (100, 2100, 400, 2300)
+    assert "small_target" not in small((120, 2180, 320, 2216), tab)      # behind a tab
+    assert "small_target" not in small((0, 400, 1080, 404), (0, 405, 1080, 600))
+
+
+def test_reading_order_is_not_guessed_on_ios() -> None:
+    page = Element(0, "Cell", desc="Article", clickable=True, bounds=(0, 600, 1080, 2000))
+    back = Element(1, "Button", desc="Back", clickable=True, bounds=(0, 100, 400, 300))
+    assert "order_jump" in [f.kind for f in audit(screen(page, back)).findings]
+    assert audit(screen(page, back), platform=IOS).findings == []
 
 
 # ---- by ear ----------------------------------------------------------------------------------

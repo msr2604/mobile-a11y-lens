@@ -31,6 +31,13 @@ def test_every_colour_vision_matrix_keeps_white_white() -> None:
         assert all(sum(row) == pytest.approx(1.0, abs=1e-4) for row in rows), kind
 
 
+def letters(pen: Any, box: tuple[int, int, int, int], fill: tuple[int, int, int]) -> None:
+    """A line of "text": strokes of ink with the ground between them, as letters have."""
+    x1, y1, x2, y2 = box
+    for x in range(x1, x2, 10):
+        pen.rectangle((x, y1, min(x + 5, x2), y2), fill=fill)
+
+
 def picture(background: tuple[int, int, int], boxes: list[tuple[tuple[int, int, int, int],
                                                                tuple[int, int, int]]]) -> bytes:
     """A flat screen with "text": each box gets stripes of ink, like lines of letters."""
@@ -40,7 +47,7 @@ def picture(background: tuple[int, int, int], boxes: list[tuple[tuple[int, int, 
     pen = draw.Draw(img)
     for (x1, y1, x2, y2), ink in boxes:
         for y in range(y1 + 6, y2 - 6, 8):
-            pen.rectangle((x1 + 6, y, x2 - 6, y + 3), fill=ink)
+            letters(pen, (x1 + 6, y, x2 - 6, y + 3), fill=ink)
     out = io.BytesIO()
     img.save(out, format="PNG")
     return out.getvalue()
@@ -68,10 +75,10 @@ def test_text_is_large_by_the_height_of_its_letters_not_of_its_box() -> None:
     img = image.new("RGB", (400, 800), (255, 255, 255))
     pen = draw.Draw(img)
     grey = (130, 130, 130)
-    pen.rectangle((40, 110, 300, 135), fill=grey)        # ink 26 points tall: a large font
-    pen.rectangle((40, 320, 300, 330), fill=grey)        # ink 11 points tall in a 60-point box
+    letters(pen, (40, 110, 300, 135), fill=grey)        # ink 26 points tall: a large font
+    letters(pen, (40, 320, 300, 330), fill=grey)        # ink 11 points tall in a 60-point box
     for y in range(510, 690, 20):                        # a paragraph: many lines of small text
-        pen.rectangle((40, y, 360, y + 10), fill=grey)
+        letters(pen, (40, y, 360, y + 10), fill=grey)
     out = io.BytesIO()
     img.save(out, format="PNG")
     found = measure(out.getvalue(), [
@@ -440,7 +447,7 @@ def drawn(shapes: list[tuple[str, tuple[int, int, int, int], tuple[int, int, int
             pen.rectangle((x1 + 6, y2 - 15, x2 - 7, y2 - 13), fill=colour)
         elif shape == "hint":
             for y in (y1 + 10, y1 + 16):
-                pen.rectangle((x1 + 10, y, x1 + 160, y + 2), fill=colour)
+                letters(pen, (x1 + 10, y, x1 + 160, y + 2), fill=colour)
     out = io.BytesIO()
     img.save(out, format="PNG")
     return out.getvalue()
@@ -576,7 +583,7 @@ def sheet_screen() -> tuple[bytes, list[Element]]:
     pen = draw.Draw(img)                                         # above: dimmed page text
     pen.rectangle((0, 500, 399, 799), fill=(255, 255, 255))      # the sheet
     for y in range(606, 634, 8):
-        pen.rectangle((26, y, 374, y + 3), fill=(150, 150, 150))   # its faint text
+        letters(pen, (26, y, 374, y + 3), fill=(150, 150, 150))   # its faint text
     out = io.BytesIO()
     img.save(out, format="PNG")
     page = el(0, "Page text", clickable=False, bounds=(20, 100, 380, 140))
@@ -643,9 +650,9 @@ def test_clear_text_beside_an_open_panel_is_still_measured_and_only_a_fail_is_he
     img = image.new("RGB", (400, 800), (255, 255, 255))
     pen = draw.Draw(img)
     for y in range(106, 134, 8):
-        pen.rectangle((26, y, 374, y + 3), fill=(0, 0, 0))          # black on white: clear
+        letters(pen, (26, y, 374, y + 3), fill=(0, 0, 0))          # black on white: clear
     for y in range(206, 234, 8):
-        pen.rectangle((26, y, 374, y + 3), fill=(190, 190, 190))    # faint
+        letters(pen, (26, y, 374, y + 3), fill=(190, 190, 190))    # faint
     out = io.BytesIO()
     img.save(out, format="PNG")
     clear = el(0, "Clear page text", clickable=False, bounds=(20, 100, 380, 140))
@@ -693,7 +700,7 @@ def test_a_faint_text_beside_a_two_pane_detail_is_failed_not_held_back() -> None
     img = image.new("RGB", (1000, 800), (255, 255, 255))
     pen = draw.Draw(img)
     for y in range(106, 134, 8):
-        pen.rectangle((26, y, 374, y + 3), fill=(190, 190, 190))    # faint, in the list
+        letters(pen, (26, y, 374, y + 3), fill=(190, 190, 190))    # faint, in the list
     out = io.BytesIO()
     img.save(out, format="PNG")
     layout = Element(index=0, cls="androidx.drawerlayout.widget.DrawerLayout",

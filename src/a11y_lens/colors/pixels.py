@@ -104,6 +104,34 @@ def ink_height(box: Any, background: RGB, ink: RGB | None = None) -> int:
     return bounds[3] - bounds[1] if bounds else 0
 
 
+EDGE_ROWS = 64               # rows of a box looked at for the edges of letters
+EDGE_REACH = 4               # pixels a letter's soft edge takes to go from ground to ink
+
+
+def strokes(box: Any, background: RGB, ink: RGB) -> int:
+    """The most times one row of the box goes from its background to its ink within a few
+    pixels: the strokes of letters. A shade that changes slowly (a gradient, a blurred
+    picture) has two colours as well, and no strokes."""
+    toward = [i - b for i, b in zip(ink, background, strict=True)]
+    length = sum(v * v for v in toward)
+    if not length:
+        return 0
+    gray = box.load()
+    most = 0
+    for y in sorted({int((n + 0.5) * box.height / EDGE_ROWS) for n in range(EDGE_ROWS)}):
+        count, ground = 0, -EDGE_REACH - 1       # where this row was last on the ground
+        for x in range(box.width):
+            share = sum((p - b) * t for p, b, t in
+                        zip(gray[x, y], background, toward, strict=True)) / length
+            if share < 0.25:
+                ground = x
+            elif share > 0.6 and x - ground <= EDGE_REACH:
+                count += 1
+                ground = -EDGE_REACH - 1         # one stroke, until the ground is seen again
+        most = max(most, count)
+    return most
+
+
 def colours_of(box: Any) -> list[tuple[int, RGB]]:
     """The box's colours, most common first. Near-identical shades are counted together
     (32 levels a channel), and each group is given its true average colour, so a ratio

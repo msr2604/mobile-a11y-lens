@@ -41,6 +41,8 @@ Six things are left out, and said so:
   measured as it looks.
 - Text whose box shows almost no contrast (under 1.5 to 1). Nearly always it is covered
   by something else (a panel opened over it); rarely it is written too faintly to see.
+  So is text whose box has two colours but no strokes of letters: the text was still
+  listed while another screen's gradient or picture was drawn there.
   Code cannot tell which, so it is not counted as a failure but handed on as "could not
   be seen in its box", for the model's review to look at.
 - Text the app keeps from screen readers (`Element.hidden`): a closed side menu keeps its
@@ -72,6 +74,7 @@ from a11y_lens.colors.pixels import (
     ink_of,
     letters_of,
     ratio,
+    strokes,
 )
 
 NORMAL, LARGE = 4.5, 3.0
@@ -85,6 +88,7 @@ RISES, HANGS = set("bdfhijklt"), set("gjpqy")
 LARGE_TEXT_CHARS = 40        # ...in a box of one line: longer text wraps and cannot be sized
 HIDDEN = 1.5                 # below this ratio nothing readable is drawn in the box
 BUSY_COLOURS = 60            # more distinct colours than this: a picture, not a flat ground
+MIN_STROKES = 3              # fewer strokes than this in every row: no word is drawn there
 MAX_BOXES = 150
 UNREADABLE = "the screenshot could not be read as a picture"
 ROW_COVER = 3                # a box holding the text, at most this many times its height, is
@@ -183,7 +187,10 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         shaded = at in under and measured < needed
         # what the app keeps from screen readers (a closed side menu) is often not drawn at
         # all: the colours in its box are then another control's
-        if measured < HIDDEN or shaded or e.hidden or covered(e, listed[at + 1:]):
+        undrawn = measured < needed and strokes(box, background, ink) < min(
+            MIN_STROKES, sum(not c.isspace() for c in drawn))
+        if (measured < HIDDEN or shaded or undrawn or e.hidden
+                or covered(e, listed[at + 1:])):
             found.append(TextContrast(e.index, text, shown(measured), NORMAL, None, hex_of(ink),
                                       hex_of(background), hidden=True))
             continue

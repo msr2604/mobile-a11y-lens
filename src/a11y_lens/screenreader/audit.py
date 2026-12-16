@@ -25,7 +25,8 @@ platforms' own guidance of 48 dp on Android and 44 pt on iOS):
   One that is under the platform's touch target (44 points; journey_core.platform) is noted
   as "tight": less than the platform advises (48 dp on Android, 44 points on iOS).
 - order jump: the screen reader goes back up the screen (a11y_lens.screenreader.order), so
-  the screen is heard out of order. This hinders.
+  the screen may be heard out of order. A hint: in real walks most of these were harmless.
+  Not looked for on iOS, where VoiceOver goes by where things are, not by their order here.
 
 What a web page shows inside the app is not judged at all (`embedded`): the simulated
 reader does not model web content. The audit says which stops it left out for that. A
@@ -53,6 +54,8 @@ from a11y_lens.screenreader.announce import Announcement, announce, row_of
 from a11y_lens.screenreader.order import jumps
 
 MIN_TARGET = 24              # points: what WCAG 2.2's 2.5.8 Target Size (Minimum) asks
+SLIVER, LONG = 10, 4         # points, and times as long: nobody draws a control this thin and
+#                              long. It is what is left of one scrolled away
 EDGE_SLACK = 2               # pixels: this close to an edge is on it
 # A placeholder a developer left, or a resource name that leaked through. Real words that
 # happen to be short ("None", "View", "Item") are names like any other.
@@ -114,7 +117,9 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
         x1, y1, x2, y2 = element.bounds
         width, height = (x2 - x1) * scale, (y2 - y1) * scale
         size = min(width, height)
-        cut_off = size < MIN_TARGET and _cut_off(element, screen)
+        sliver = size < SLIVER and max(width, height) >= LONG * size
+        cut_off = size < MIN_TARGET and (sliver or _cut_off(element, screen)
+                                         or _behind(element, screen))
         if not stop.label:
             if not cut_off and row_of(stop, screen.elements, stops) is None:
                 picture = any(word in element.kind for word in pictures)
@@ -149,7 +154,8 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
             findings.append(Finding("same_label", HINDERS, first.index,
                                     f"{count} controls are all named \"{first.label}\": "
                                     "they cannot be told apart by ear"))
-    for before, after in jumps(stops, screen.elements, platform):
+    for before, after in (jumps(stops, screen.elements, platform)
+                          if platform.reads_in_list_order else ()):
         findings.append(Finding("order_jump", HINDERS, after.index,
                                 f"after \"{before.text}\" the screen reader goes back up "
                                 f"the screen to \"{after.text}\": the screen is heard out "
@@ -230,6 +236,17 @@ def _is_bar(e: Element, screen: Observation) -> bool:
     return (not e.in_list and x2 - x1 >= BAR_WIDTH * width
             and 0 < y2 - y1 <= BAR_HEIGHT * height
             and (y1 <= EDGE_SLACK or y2 >= height - EDGE_SLACK))
+
+
+def _behind(control: Element, screen: Observation) -> bool:
+    """Another control, listed later and not a part of this one, lies over its middle: it is
+    scrolled behind a tab bar or a button, and what is left of it is not its size."""
+    x1, y1, x2, y2 = control.bounds
+    return any(o.index > control.index and (o.clickable or o.long_clickable) and o.area > 0
+               and o.contains(*control.center)
+               and not (x1 <= o.bounds[0] and y1 <= o.bounds[1]
+                        and o.bounds[2] <= x2 and o.bounds[3] <= y2)
+               for o in screen.elements)
 
 
 def _crowded(control: Element, screen: Observation, scale: float) -> bool:

@@ -155,7 +155,8 @@ def test_an_icon_beside_the_text_does_not_make_it_large() -> None:
     draw = pytest.importorskip("PIL.ImageDraw")
     box = image.new("RGB", (200, 60), (255, 255, 255))
     pen = draw.Draw(box)
-    pen.rectangle((60, 25, 190, 34), fill=(0, 0, 0))      # the letters: 10 rows
+    for x in range(60, 190, 10):
+        pen.rectangle((x, 25, x + 5, 34), fill=(0, 0, 0))     # the letters: 10 rows
     pen.rectangle((5, 5, 45, 54), fill=(200, 30, 30))     # a red icon: 50 rows
     assert ink_height(box, (255, 255, 255)) == 50
     assert ink_height(box, (255, 255, 255), (0, 0, 0)) == 10
