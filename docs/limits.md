@@ -15,7 +15,11 @@ Test with the people the app is for. How close the reader is to TalkBack: see th
 
 - Web content inside an app.
 - Focus order, visible focus, focus traps: `keys` reads flags and presses no keys.
-- On Flutter and iOS, "can take focus" means the screen reader, not a keyboard.
+- The keyboard on iOS: it never says what can take focus, so `keys` says "not checked".
+- On Flutter, "can take focus" means the screen reader, not a keyboard.
+- What the app keeps from screen readers, what lies past the edge of the screen and what the
+  keyboard covers. A walk from before December 2026 does not say what is kept from readers.
+- The words on an iOS button, unless the app lists them as a text of their own.
 - Movement in one screenshot: `motion` needs a motion walk.
 
 ## 🔧 Choices worth knowing

@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+Fewer false findings. A review of real walks found several causes that blamed an app for
+what the check got wrong. Results judged with an older version should be judged again.
+
+- **localization**: an app that stays in its first language is "not checked", with one
+  sentence why. It used to be a serious finding for every text, also for apps that do not
+  have that language.
+- **reader, colours**: what an app keeps from screen readers (a closed side menu) is not
+  read out, and its contrast is never failed by code. Needs a walk that recorded it.
+- **colours**: text under the keyboard or off the screen is not measured. On iOS a text's
+  words are measured as text, and a button with words is no longer held to an icon's 3 to 1.
+  A screen where nothing could be measured is "not checked", not "no problem found".
+- **layout**: a box past the side of the screen is a place to look, never certain. Rows
+  that scroll sideways are not counted.
+- **keys**: "not checked" on iOS, which never says what can take keyboard focus.
+- **reader**: new finding `no_role` (4.1.2), a text that works as a button but is read as
+  plain text. A row and the switch in it are no longer two controls with one name. Controls
+  below the screen are not judged. Two small controls close together now fail 2.5.8 by the
+  rule's own circles, and a row half under a tab bar is not a small one.
+- **by-ear**: new finding `guessed`. A walk that used a control with no name is "to check",
+  not "no problem found".
+
 ## 0.2.2 (2026-12-11)
 
 - Needs mobile-journey-core 0.1.3 (for `journey_core.heard`).

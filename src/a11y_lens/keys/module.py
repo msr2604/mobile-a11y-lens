@@ -35,11 +35,15 @@ from a11y_lens.module import (
 
 NO_SCREENS = ("the walk did not save its screens, so nothing can be checked: walk the "
               "journey again")
+NOT_TOLD = ("{} does not say which controls can take keyboard focus, so nothing is judged: try it "
+            "by hand with a keyboard (on iOS, Full Keyboard Access)")
 VERDICT = {CAN: PASSES, HARD: CHECK, BLOCKED: FAILS}
 SEVERITY = {UNREACHABLE: BLOCKS, GESTURE: MINOR, HELD: MINOR}
 
 
 def _judge(tools: Tools, walked: Walked) -> Result:
+    if not tools.platform.tells_focus:
+        return not_checked(NOT_TOLD.format(tools.platform.label))
     early = unfinished(walked)
     if early is not None:
         return early
@@ -62,6 +66,8 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
     if shot.screen is None:
         return not_checked("a picture alone does not say which controls can take focus: "
                            "give the screen's elements too")
+    if not tools.platform.tells_focus:
+        return not_checked(NOT_TOLD.format(tools.platform.label))
     if not any(e.focusable for e in shot.screen.elements):
         return not_checked("this screen does not say which controls can take focus")
     names = out_of_reach(shot.screen)
@@ -86,4 +92,4 @@ KEYS = Module(
     # only a finger can make, something a keyboard cannot do (2.1.1): the two rules ask
     # for different ways round it, so a swipe counts on both
     rules={UNREACHABLE: ("2.1.1",), GESTURE: ("2.5.1", "2.1.1"), HELD: ("2.1.1",)},
-    version="2")
+    version="3")

@@ -33,6 +33,7 @@ from a11y_lens.module import (
     Tools,
     Walked,
     cut_short,
+    in_view,
     not_checked,
     plural,
     screens,
@@ -90,7 +91,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         memo = ("colours", walked.walk, key,
                 signature(step.screen.elements) if step.screen else "")
         if memo not in tools.memo and step.picture is not None:
-            elements = step.screen.elements if step.screen else ()
+            elements = in_view(step.screen) if step.screen else ()
             per_pixel = step.screen.units_per_pixel if step.screen else None
             try:
                 found = review(tools.llm, step.picture(), elements, tools.platform, per_pixel)
@@ -121,7 +122,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     if not reviewed and halted is None:
         return not_checked("no screenshots to review"
                            + (f"; {skipped} could not be reviewed" if skipped else ""))
-    if not looked and not texts and not parts and halted is None:
+    if not looked and not measured and not parts and not findings:
         return not_checked(NOTHING_MEASURED)
     summary = (f"{len(failing)} of {plural(reviewed, 'screen')} fail" if failing
                else f"{plural(reviewed, 'screen')} reviewed, none fail")
@@ -144,7 +145,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
 def _judge_shot(tools: Tools, shot: Shot) -> Result:
     if not can_measure():
         return not_checked(NEEDS_PILLOW)
-    elements = shot.screen.elements if shot.screen else ()
+    elements = in_view(shot.screen) if shot.screen else ()
     per_pixel = shot.screen.units_per_pixel if shot.screen else None
     unanswered = False
     try:
@@ -159,10 +160,10 @@ def _judge_shot(tools: Tools, shot: Shot) -> Result:
         unanswered = True
     if found.unreadable:
         return not_checked(found.summary)
-    if not found.looked and not found.measured and not found.parts:
-        return not_checked(NOTHING_MEASURED)
     findings = findings_of(found, shot.name)
     measured = sum(1 for m in found.measured if m.measured)
+    if not found.looked and not measured and not found.parts:
+        return not_checked(NOTHING_MEASURED)     # texts were listed, and none was readable
     return Result(verdict_of(findings),
                   found.summary + ("; the model could not answer, so only what code measured "
                                    "is judged" if unanswered else

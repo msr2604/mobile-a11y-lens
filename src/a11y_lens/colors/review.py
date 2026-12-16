@@ -36,7 +36,7 @@ from a11y_lens.colors.parts import PartContrast, measure_parts
 from a11y_lens.colors.vision import KINDS, WHO, simulate
 from a11y_lens.module import parse_seen
 
-VERSION = "colours-4"
+VERSION = "colours-5"
 PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("colour_only", "states_look_alike", "low_contrast_text", "low_contrast_part",
         "text_over_picture", "vanishes", "other")

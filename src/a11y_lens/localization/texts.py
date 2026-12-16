@@ -15,6 +15,9 @@ Two things, both without a model:
   first language. Many are innocent (a name, a number, content written by others, a word
   that is the same in both languages), so these are places to look, not findings.
 
+- `unchanged(texts, reference)`: nearly every text of a whole walk is the same as in the
+  first language, so the app never changed language and there is nothing to judge.
+
 It also knows which languages are written right to left (`right_to_left`), where a screen
 is expected to be mirrored.
 """
@@ -36,6 +39,8 @@ KEY = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+){1,}|[a-z][a-z0-9]*(\.[a-z][a-z0-9_
 WORD = re.compile(r"[^\W\d_]{3,}")       # three letters or more, in any script
 RTL = frozenset({"ar", "he", "iw", "fa", "ur", "ps", "sd", "yi", "dv", "ckb", "ug"})
 MAX_SAME = 25
+STAYED = 0.85                # this share of a walk's texts unchanged: the language never changed
+ENOUGH = 3                   # fewer texts than this say nothing about the whole walk
 
 
 def _prose(text: str) -> str:
@@ -64,6 +69,13 @@ def maybe_keys(texts: list[str]) -> list[str]:
 def same_as(texts: list[str], reference: set[str] | frozenset[str]) -> list[str]:
     """The texts that also appear, word for word, in the app's first language."""
     return [t for t in texts if t in reference and WORD.search(t)][:MAX_SAME]
+
+
+def unchanged(texts: set[str] | frozenset[str], reference: set[str] | frozenset[str]) -> bool:
+    """Nearly every text (of those with a word in them) is also in the app's first
+    language: the app did not change language."""
+    words = {t for t in texts if WORD.search(t)}
+    return len(words) >= ENOUGH and len(words & reference) >= STAYED * len(words)
 
 
 def right_to_left(language: str) -> bool:

@@ -35,7 +35,7 @@ from a11y_lens.localization.texts import (
 )
 from a11y_lens.module import parse_seen
 
-VERSION = "localization-2"
+VERSION = "localization-3"
 PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("untranslated", "mixed", "cut_off", "format", "not_mirrored", "garbled", "raw_key",
         "placeholder", "other")

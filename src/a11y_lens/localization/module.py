@@ -10,6 +10,7 @@ from journey_core.llm import LLMError
 from journey_core.screen import texts_of
 
 from a11y_lens.localization.review import VERSION, LocalizationReview, review
+from a11y_lens.localization.texts import unchanged
 from a11y_lens.module import (
     MINOR,
     MODEL_FAILED,
@@ -53,6 +54,14 @@ def _judge(tools: Tools, walked: Walked) -> Result:
         return early
     reference = frozenset(text for step in (walked.reference.steps if walked.reference else ())
                           if step.screen is not None for text in texts_of(step.screen.elements))
+    shown = {text for _, step in screens(walked)
+             if step.screen is not None for text in texts_of(step.screen.elements)}
+    if unchanged(shown, reference):
+        # one fact about the app or the phone, not one problem per text
+        return not_checked(f"the app stayed in its first language when the phone asked for "
+                           f"{language}: it has no {language}, or a language setting of its "
+                           "own that the phone does not change. Set the language in the app, "
+                           "then walk again")
     findings: list[Finding] = []
     cost, reviewed, skipped = 0.0, 0, 0
     for key, step in screens(walked):

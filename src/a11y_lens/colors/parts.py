@@ -80,11 +80,15 @@ def measure_parts(png: bytes, elements: tuple[Element, ...] | list[Element],
     found: list[PartContrast] = []
     listed = list(elements)
     under = beneath(listed, image.size, platform)
+    worded = {e.owner for e in listed if e.owner >= 0 and platform.drawn_text(e).strip()}
     for at, e in enumerate(listed):
         if len(found) >= MAX_PARTS:
             break
         kind = _kind(e, image.size)
-        if not kind or covered(e, listed[at + 1:]):
+        if kind == ICON and (e.index in worded or _name(e) in platform.system_parts):
+            continue                             # its words are measured as text; or the
+            #                                      system's own part, not the app's
+        if not kind or e.hidden or covered(e, listed[at + 1:]):
             continue
         measured = (_icon(image, e) if kind == ICON
                     else _field(image, e, platform.underlined_fields))

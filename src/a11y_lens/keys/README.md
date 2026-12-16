@@ -24,7 +24,8 @@ print(out_of_reach(load_screen(Path("home.xml"))))   # [] on the main README exa
 |---|---|
 | focus order, visible focus, traps | it reads flags; it presses no keys |
 | Switch Access | that works through screen reader actions |
-| a real keyboard on Flutter or iOS | there the flag means the screen reader |
+| iOS | it never says what can take keyboard focus: the answer is always "not checked" |
+| a real keyboard on Flutter | there the flag means the screen reader |
 
 ## 📦 Inside
 

@@ -67,7 +67,7 @@ def test_text_past_the_edge_and_texts_running_into_each_other_do_not_fit() -> No
         el(2, "$12.00", clickable=False, bounds=(450, 500, 900, 600)),            # into "Total"
         el(3, "Row", clickable=False, bounds=(0, 800, 1080, 1000)),
         el(4, "Inside the row", clickable=False, bounds=(40, 820, 600, 980))))    # contained: fine
-    assert [(p.kind, p.index, p.certain) for p in problems] == [("off_screen", 0, True),
+    assert [(p.kind, p.index, p.certain) for p in problems] == [("off_screen", 0, False),
                                                                 ("overlap", 1, False)]
     assert "\"Total\" and \"$12.00\" may run into each other" in problems[1].detail
 
@@ -94,8 +94,9 @@ def test_the_large_text_verdict_is_set_from_what_code_and_the_model_found() -> N
     minor = {**cut, "severity": "minor"}
     assert review_layout(looker([minor], []), PNG).verdict == "check"
     off = screen(el(0, "Wide", bounds=(900, 0, 1400, 100)))
-    assert review_layout(looker([], []), PNG, off).verdict == "fails"      # code is certain
-    # two boxes that overlap are only a place to look: the model did not confirm it
+    # a box past the side, like two that overlap, is only a place to look: the last tab of
+    # a row that scrolls sideways looks the same, so the picture decides
+    assert review_layout(looker([], []), PNG, off).verdict == "no problem found"
     asked: list[Request] = []
     maybe = screen(el(0, "A paragraph with a link", clickable=False, bounds=(0, 0, 900, 200)),
                    el(1, "a link", clickable=False, bounds=(700, 100, 1000, 300)))
@@ -107,7 +108,7 @@ def test_the_large_text_verdict_is_set_from_what_code_and_the_model_found() -> N
 def test_with_no_model_the_large_text_review_gives_what_code_found() -> None:
     off = screen(el(0, "Wide", bounds=(900, 0, 1400, 100)))
     alone = review_layout(None, PNG, off)
-    assert (alone.verdict, [p.kind for p in alone.problems]) == ("fails", ["off_screen"])
+    assert (alone.verdict, alone.problems) == ("not checked", [])          # nothing certain
     assert "no model looked" in alone.summary
     # code found nothing and nobody looked at the picture: that is not a clean result
     assert review_layout(None, PNG, screen(el(0, "Save"))).verdict == "not checked"
@@ -343,10 +344,18 @@ def test_text_that_is_replaced_where_it_stood_is_not_a_vanished_message() -> Non
 
 
 def test_a_row_that_scrolls_sideways_may_reach_past_the_edge() -> None:
-    chips = screen(el(0, "Trending", bounds=(900, 100, 1300, 200), in_list=True),
-                   el(1, "A real overflow", bounds=(900, 400, 1300, 500)),
+    chips = screen(el(0, "Trending", bounds=(900, 100, 1200, 200), in_list=True),
+                   el(1, "Maybe cut", bounds=(900, 400, 1200, 500)),
                    el(2, "", scrollable=True, bounds=(0, 80, 1080, 220)))
     assert [(p.kind, p.index) for p in fit(chips)] == [("off_screen", 1)]
+
+
+def test_a_row_is_known_by_what_lies_beyond_the_edge() -> None:
+    """iOS does not say which views scroll sideways: more items past the same side do."""
+    tabs = screen(el(0, "Details", bounds=(500, 100, 800, 200)),
+                  el(1, "Chapters", bounds=(900, 100, 1200, 200)),
+                  el(2, "Bookmarks", bounds=(1210, 100, 1500, 200)))    # wholly out of sight
+    assert fit(tabs) == []
 
 
 def test_a_row_of_a_list_that_scrolls_up_and_down_is_not_excused() -> None:

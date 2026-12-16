@@ -35,7 +35,7 @@ from typing import Any
 from journey_core.heard import Heard
 from journey_core.llm import LLM, LLMError
 from journey_core.platform import ANDROID, PlatformProfile
-from journey_core.screen import Observation, kind_of, signature
+from journey_core.screen import Element, Observation, kind_of, signature
 
 # Every module answers with one of these, so results can be shown and counted alike.
 # PASSES says "no problem found": a check can show a rule is broken, never that it is met.
@@ -172,6 +172,18 @@ class Walked:
         person, out of moves or never started does not."""
         return (self.ended in ("completed", "unverified", "blocked", "partial", "not_found")
                 and self.stopped_by not in ("interrupted", "out_of_moves"))
+
+
+def in_view(screen: Observation) -> tuple[Element, ...]:
+    """The elements of `screen` a person can see: their middle is on the screen and not
+    under the keyboard. A device lists more than it shows (on iOS a control further down
+    the page keeps its place below the screen), and the pixels there are something else's."""
+    width, height = screen.size
+    floor = screen.keyboard_top if screen.keyboard and screen.keyboard_top > 0 else height
+    if width <= 0 or height <= 0:                # the size was not saved: nothing to go by
+        return screen.elements
+    return tuple(e for e in screen.elements
+                 if 0 <= e.center[0] <= width and 0 <= e.center[1] < floor)
 
 
 STATES_PER_KIND = 3             # a kind of screen is judged in at most this many states

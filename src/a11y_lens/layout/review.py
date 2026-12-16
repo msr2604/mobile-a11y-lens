@@ -25,7 +25,7 @@ from journey_core.screen import Observation
 from a11y_lens.layout.fit import Problem, fit
 from a11y_lens.module import UNKNOWN, parse_seen
 
-VERSION = "layout-2"
+VERSION = "layout-3"
 PASSES, CHECK, FAILS = "no problem found", "check", "fails"
 KIND = ("cut_off", "clipped", "overlap", "out_of_reach", "did_not_grow", "other")
 # each text field a model gives, and its limit
@@ -117,9 +117,10 @@ def review(llm: LLM | None, png: bytes, screen: Observation | None = None) -> La
     hints = "\n".join(f"- {p.detail}" for p in found if not p.certain)
     prompt = ("The picture is the screen with the largest text."
               + (f"\n\nFound from the layout itself, for certain:\n{certain}" if certain else "")
-              + (f"\n\nPlaces where two texts' boxes overlap. This is often innocent (a link "
-                 f"inside a paragraph, a panel opened over the page). Report one only if the "
-                 f"picture shows text really drawn over text:\n{hints}" if hints else "")
+              + (f"\n\nPlaces to look, from the layout's boxes. They are often innocent (a link "
+                 f"inside a paragraph, a panel opened over the page, the last card of a row "
+                 f"that scrolls sideways). Report one only if the picture shows text really "
+                 f"drawn over text, or cut off at the side:\n{hints}" if hints else "")
               + "\n\nWhat has large text broken on this screen?")
     reply = ask_with_retry(llm, Request(
         system=SYSTEM, prompt=prompt, schema=SCHEMA,

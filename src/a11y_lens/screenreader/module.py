@@ -36,6 +36,7 @@ from a11y_lens.module import (
     NoModelError,
     Result,
     Shot,
+    Step,
     Tools,
     Walked,
     not_checked,
@@ -43,6 +44,7 @@ from a11y_lens.module import (
     stuck,
     unfinished,
 )
+from a11y_lens.screenreader.announce import announce, row_of, stop_for
 from a11y_lens.screenreader.audit import BLOCKS as AUDIT_BLOCKS
 from a11y_lens.screenreader.audit import Finding as Problem
 from a11y_lens.screenreader.audit import audit
@@ -121,6 +123,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
             if (r.screen, f.kind, f.index) not in seen:
                 seen.add((r.screen, f.kind, f.index))
                 findings.append(Finding(f.kind, severity_of(f), r.screen, f.detail))
+    findings += _no_role(tools, done)
     # steps the model failed on are counted, so the answer is known not to be whole
     failed = {MODEL_FAILED: replay.unanswered} if replay.unanswered else {}
     if replay.verdict not in VERDICT and not findings:
@@ -139,6 +142,27 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     return Result(verdict, summary, tuple(findings),
                   {"steps": len(judged), "found": sum(r.outcome == "found" for r in judged),
                    **failed}, replay.cost_usd)
+
+
+def _no_role(tools: Tools, done: list[Step]) -> list[Finding]:
+    """The things the walk pressed that a screen reader reads as plain text: they work, but
+    nothing says so (no button, link or tab role). Each is told once for each screen."""
+    found: dict[tuple[str, str], Finding] = {}
+    for step in done:
+        if step.kind != "tap" or step.screen is None:
+            continue
+        target = next((e for e in step.screen.elements if e.index == step.target), None)
+        stops = announce(step.screen.elements, tools.platform)
+        stop = stop_for(step.target, step.screen.elements, stops)
+        if target is None or stop is None or stop.actionable or stop.role or not stop.label:
+            continue
+        if any(e.clickable and e is not target and e.contains(*target.center)
+               for e in step.screen.elements):
+            continue                             # the row around it says what it is
+        found.setdefault((step.name, stop.label), Finding(
+            "no_role", MINOR, step.name, f"“{stop.label[:80]}” can be pressed, but it is read "
+            "as plain text: nothing says it is a button, a link or a tab"))
+    return list(found.values())
 
 
 def _judge_shot(tools: Tools, shot: Shot) -> Result:
@@ -213,6 +237,13 @@ def _judge_by_ear(tools: Tools, walked: Walked) -> Result:
                            + (walked.outcome or walked.stopped_by or "not walked")
                            + "): walk it again")
     moves = {"moves": len(walked.steps)}
+    guesses = _guessed(tools, walked)
+    if walked.ended == "completed" and guesses:
+        # getting there is not enough: a person would have had to guess too
+        return Result(CHECK, (f"walked by ear to the end, but only by guessing: "
+                              f"{plural(len(guesses), 'control')} it used "
+                              f"{'has' if len(guesses) == 1 else 'have'} no name"), guesses,
+                      {**moves, "guesses": len(guesses)})
     if walked.ended == "completed":
         return Result(PASSES, f"walked by ear in {len(walked.steps)} moves, and the second "
                               f"look confirmed it: {walked.outcome}"[:300], (), moves)
@@ -232,6 +263,23 @@ def _judge_by_ear(tools: Tools, walked: Walked) -> Result:
                   (replace(halted, severity=MINOR),), moves)
 
 
+def _guessed(tools: Tools, walked: Walked) -> tuple[Finding, ...]:
+    """The controls the walk used that a screen reader gives no name: the agent worked out
+    what they do from what is around them. Each is told once for each screen."""
+    found: dict[tuple[str, str], Finding] = {}
+    for step in walked.steps:
+        if step.screen is None or step.target < 0 or not step.done:
+            continue
+        stops = announce(step.screen.elements, tools.platform)
+        stop = stop_for(step.target, step.screen.elements, stops)
+        if stop is None or stop.label or row_of(stop, step.screen.elements, stops):
+            continue
+        found.setdefault((step.name, stop.text), Finding(
+            "guessed", MINOR, step.name, f"the walk used a control the simulated screen reader "
+            f"reads only as \"{stop.text}\"" + (f" ({step.action})" if step.action else "")))
+    return tuple(found.values())
+
+
 READER = Module(
     key="reader", label="Screen reader, replayed",
     about="Each step of the walk, judged by ear: only what a screen reader says.",
@@ -241,7 +289,7 @@ READER = Module(
     # non-text content. A reading order that jumps is filed once, under 1.3.2: whether it
     # also breaks the focus order (2.4.3) is not tested.
     rules={"unlabeled": ("4.1.2",), "unlabeled_image": ("1.1.1", "4.1.2"),
-           "lost": ("4.1.2",), "misled": ("2.4.6",),
+           "lost": ("4.1.2",), "no_role": ("4.1.2",), "misled": ("2.4.6",),
            "vague_label": ("2.4.6",), "same_label": ("2.4.6",), "small_target": ("2.5.8",),
            "order_jump": ("1.3.2",)}, version=VERSION)
 
@@ -250,5 +298,6 @@ BY_EAR = Module(
     about="The agent walks it again with no picture, only what a screen reader says.",
     who="blind people", judge=_judge_by_ear, walk="by-ear", walks=("by-ear",),
     # judging its walk is code, but the walk asks the model at every move
-    uses_model=True, opt_in=True, view=ByEar(), rules={"blind_stuck": ("4.1.2",)},
-    version="2")
+    uses_model=True, opt_in=True, view=ByEar(), rules={"blind_stuck": ("4.1.2",),
+                                                             "guessed": ("4.1.2",)},
+    version="3")

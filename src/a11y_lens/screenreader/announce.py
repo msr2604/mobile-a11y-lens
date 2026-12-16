@@ -62,7 +62,7 @@ def role_of(element: Element, platform: PlatformProfile = ANDROID) -> str:
 def announce(elements: tuple[Element, ...] | list[Element],
              platform: PlatformProfile = ANDROID) -> list[Announcement]:
     """The screen reader's stops on a screen, in order."""
-    stops = [e for e in elements if e.area > 0 and _is_stop(e, platform)]
+    stops = [e for e in elements if e.area > 0 and not e.hidden and _is_stop(e, platform)]
     pressable = [e for e in stops if _pressable(e)]
     # a switch or checkbox that cannot be pressed itself, inside a row that can: the screen
     # reader reads them as one item, "Show images, switch, checked"

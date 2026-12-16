@@ -198,7 +198,7 @@ def test_the_model_says_whether_a_faint_thing_is_text_or_a_part() -> None:
     assert set(COLOURS.rules) >= set(kinds) - {"other", "vanishes"}
     assert "vanishes" not in COLOURS.rules
     assert "only its colour set it apart" in seen[0].system  # vanishing: colour alone
-    assert result.version == "colours-4"
+    assert result.version == "colours-5"
 
 
 def test_a_bare_screenshot_is_reviewed_and_says_what_was_not_measured() -> None:

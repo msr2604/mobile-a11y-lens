@@ -48,6 +48,7 @@ from typing import Any
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Element, Observation
 
+from a11y_lens.module import in_view
 from a11y_lens.screenreader.announce import Announcement, announce, row_of
 from a11y_lens.screenreader.order import jumps
 
@@ -103,8 +104,10 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
     numbers = sum(1 for s in stops if s.actionable and NUMBER.match(s.label))
     pictures = dict(platform.roles).get("image", ())
     findings = []
+    shown = {e.index for e in in_view(screen)}   # further down, a control may not be drawn
+    #                                              yet: its name and size there are not real
     for stop in stops:
-        if not stop.actionable or "disabled" in stop.state:
+        if not stop.actionable or "disabled" in stop.state or stop.index not in shown:
             continue
         element = by_index[stop.index]
         what = stop.role or "control"
@@ -138,7 +141,8 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
                                     + (f"the rule asks for at least {need} by {need}"
                                        if kind == "small_target" else
                                        f"the platform advises at least {need} by {need}")))
-    names = Counter(s.label.lower() for s in stops if s.actionable and s.label)
+    names = Counter(s.label.lower() for s in stops if s.actionable and s.label
+                    and s.index in shown and not _part_of_its_row(s, stops, by_index))
     for label, count in names.items():
         if count > 1:
             first = next(s for s in stops if s.actionable and s.label.lower() == label)
@@ -184,12 +188,28 @@ def within(elements: tuple[Element, ...] | list[Element], is_view: Callable[[Ele
 UNNAMED = "a control with no name"
 
 
+def _part_of_its_row(stop: Announcement, stops: list[Announcement],
+                     by_index: dict[int, Element]) -> bool:
+    """A control inside a row of the same name (on iOS a cell and the switch in it): one
+    thing read twice, not two that cannot be told apart."""
+    mine = by_index[stop.index]
+    return any(o.index != stop.index and o.actionable and o.label.lower() == stop.label.lower()
+               and by_index[o.index].contains(*mine.center)
+               and by_index[o.index].area > mine.area for o in stops)
+
+
 def _cut_off(control: Element, screen: Observation) -> bool:
-    """The control's short side ends on the edge of the screen, or of something that
-    scrolls and holds it: what is left of it is part of a control scrolled half out of
-    view. (A row as wide as its list touches the list's sides without being cut: its width
-    is not its short side.)"""
+    """The control's short side ends on the edge of the screen, of a bar drawn along its top
+    or bottom (a tab bar), or of something that scrolls and holds it: what is left of it is
+    part of a control scrolled half out of view. (A row as wide as its list touches the
+    list's sides without being cut: its width is not its short side.)"""
     x1, y1, x2, y2 = control.bounds
+    bars = [e for e in screen.elements if _is_bar(e, screen)
+            and not (e.bounds[0] <= x1 and e.bounds[1] <= y1 and x2 <= e.bounds[2]
+                     and y2 <= e.bounds[3])]
+    if y2 - y1 <= x2 - x1 and any(
+            min(abs(y2 - b.bounds[1]), abs(y1 - b.bounds[3])) <= EDGE_SLACK for b in bars):
+        return True
     frames = [(0, 0, *screen.size)] + [
         e.bounds for e in screen.elements
         if e.scrollable and e is not control and e.area > 0
@@ -200,9 +220,22 @@ def _cut_off(control: Element, screen: Observation) -> bool:
                for a, b in (((y1, fy1), (y2, fy2)) if flat else ((x1, fx1), (x2, fx2))))
 
 
+BAR_WIDTH, BAR_HEIGHT = 0.9, 0.25    # of the screen: how wide and how tall a bar is
+
+
+def _is_bar(e: Element, screen: Observation) -> bool:
+    """A bar along the top or the bottom of the screen: a toolbar, a tab bar."""
+    width, height = screen.size
+    x1, y1, x2, y2 = e.bounds
+    return (not e.in_list and x2 - x1 >= BAR_WIDTH * width
+            and 0 < y2 - y1 <= BAR_HEIGHT * height
+            and (y1 <= EDGE_SLACK or y2 >= height - EDGE_SLACK))
+
+
 def _crowded(control: Element, screen: Observation, scale: float) -> bool:
     """A circle `MIN_TARGET` points across, at the middle of this small control, touches
-    another control. The rule lets a small target be when it has that much room."""
+    another control, or the same circle around another control that is small too. The rule
+    lets a small target be when it has that much room."""
     cx, cy = control.center
     reach = MIN_TARGET / 2 / scale                # the circle's radius, in pixels
     x1, y1, x2, y2 = control.bounds
@@ -215,6 +248,10 @@ def _crowded(control: Element, screen: Observation, scale: float) -> bool:
         dx = max(ox1 - cx, 0, cx - ox2)
         dy = max(oy1 - cy, 0, cy - oy2)
         if dx * dx + dy * dy < reach * reach:
+            return True
+        ocx, ocy = other.center
+        small = min(ox2 - ox1, oy2 - oy1) < 2 * reach
+        if small and (ocx - cx) ** 2 + (ocy - cy) ** 2 < (2 * reach) ** 2:
             return True
     return False
 

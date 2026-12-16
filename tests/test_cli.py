@@ -177,10 +177,11 @@ def test_a_walked_journey_is_judged_from_its_run_folder(
     run.walk_ended.write_text(json.dumps({"journeys": {"search": {"status": "completed"}}}))
     code, out = run_json(capsys, ["walk", str(run.root), "--journey", "search",
                                   "--check", "keys,colours", "--no-model"])
-    assert code == OK
+    assert code == NO_ANSWER
     assert out["input"] == {"kind": "walk", "run": str(run.root), "journey": "search",
                             "walk": "light", "platform": "ios"}
-    assert out["results"]["keys"]["verdict"] == "no problem found"
+    # iOS never says what can take keyboard focus: no verdict may rest on a guess
+    assert out["results"]["keys"]["verdict"] == "not checked"
     assert out["results"]["colours"]["verdict"] == "not checked"
 
 
@@ -250,66 +251,22 @@ def test_a_model_failure_in_the_replay_keeps_what_code_read_and_its_exit_code(
     assert code == NO_ANSWER
 
 
-def test_no_model_keeps_what_code_found_with_the_largest_text(
+def test_the_largest_text_is_never_called_clean_when_no_model_looked(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Code can only point at places to look, so without a model (none asked for, or one
+    that fails) the answer is "not checked": on a screenshot and on a walk."""
     picture, tree = files(tmp_path)
     off = Observation(png=b"", elements=(el(0, "Wide", bounds=WIDE),),
                       foreground="com.example", size=(1080, 2400))
     tree.write_text(json.dumps(screen_to_dict(off)))
-    models = Models()
-    shot = ["shot", str(picture), "--screen", str(tree), "--check", "layout", "--no-model"]
-    code, out = run_json(capsys, shot, models)
-    layout = out["results"]["layout"]
-    assert (layout["verdict"], code, models.made) == ("fails", FAILED, [])
-    assert [(f["kind"], f["by_model"]) for f in layout["findings"]] == [("off_screen", False)]
-    # the same on a walk made with the largest text
     large = {"run_id": "r", "platform": "android", "extra": {"walk": "large-text"}}
-    walk = ["walk", one_tap_run(tmp_path / "run", off, large), "--journey", "a", "--ended",
-            "completed", "--check", "layout", "--no-model"]
-    code, out = run_json(capsys, walk, models)
-    layout = out["results"]["layout"]
-    assert (layout["verdict"], code) == ("fails", FAILED)
-    assert [f["kind"] for f in layout["findings"]] == ["off_screen"]
-    assert "no model looked" in layout["summary"]
-    # code found nothing: the check still needs a model, and says so
-    tree.write_text(json.dumps(screen_to_dict(screen("Search"))))
-    code, out = run_json(capsys, shot, models)
-    assert (out["results"]["layout"]["verdict"], code) == ("not checked", NO_ANSWER)
-    assert out["results"]["layout"]["summary"] == NO_MODEL
-
-
-def off_screen_files(tmp_path: Path) -> tuple[Path, Path, Observation]:
-    picture, tree = files(tmp_path)
-    off = Observation(png=b"", elements=(el(0, "Wide", bounds=WIDE),),
-                      foreground="com.example", size=(1080, 2400))
-    tree.write_text(json.dumps(screen_to_dict(off)))
-    return picture, tree, off
-
-
-def test_a_model_failure_keeps_what_code_found_with_the_largest_text(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """A model that fails must not give a cleaner answer than no model: the text past
-    the screen's edge fails either way, on a screenshot and on a walk."""
-    picture, tree, off = off_screen_files(tmp_path)
     shot = ["shot", str(picture), "--screen", str(tree), "--check", "layout"]
-    large = {"run_id": "r", "platform": "android", "extra": {"walk": "large-text"}}
     walk = ["walk", one_tap_run(tmp_path / "run", off, large), "--journey", "a", "--ended",
             "completed", "--check", "layout"]
     for argv in (shot, walk):
-        code, out = run_json(capsys, argv, TimesOut())
-        layout = out["results"]["layout"]
-        assert (layout["verdict"], code) == ("fails", FAILED), argv[0]
-        assert [(f["kind"], f["by_model"]) for f in layout["findings"]] == [
-            ("off_screen", False)]
-        assert layout["facts"][MODEL_FAILED] == 1
-        assert "the model could not answer" in layout["summary"]
-    # code found nothing and the model did not answer: "not checked", never a clean result
-    tree.write_text(json.dumps(screen_to_dict(screen("Search"))))
-    clean = ["walk", one_tap_run(tmp_path / "clean", screen("Search"), large), "--journey",
-             "a", "--ended", "completed", "--check", "layout"]
-    for argv in (shot, clean):
-        code, out = run_json(capsys, argv, TimesOut())
-        assert (out["results"]["layout"]["verdict"], code) == ("not checked", NO_ANSWER)
+        for more, models in (["--no-model"], Models()), ([], TimesOut()):
+            code, out = run_json(capsys, [*argv, *more], models)
+            assert (out["results"]["layout"]["verdict"], code) == ("not checked", NO_ANSWER)
 
 
 def test_a_model_failure_on_want_keeps_what_the_reader_read(

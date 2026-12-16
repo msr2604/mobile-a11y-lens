@@ -20,7 +20,7 @@ colours, so it is measured here by code, not judged by a model:
    Bold text counts as large from 14 points, but whether text is bold cannot be read
    from the screen, so text between 14 and 18 points is held to 4.5 to 1, the stricter.
 
-Five things are left out, and said so:
+Six things are left out, and said so:
 
 - Text of a control that is switched off: the rule does not apply to inactive controls.
 - The "text" of a progress bar, a slider or a picture: it is the bar's value or the
@@ -43,6 +43,8 @@ Five things are left out, and said so:
   by something else (a panel opened over it); rarely it is written too faintly to see.
   Code cannot tell which, so it is not counted as a failure but handed on as "could not
   be seen in its box", for the model's review to look at.
+- Text the app keeps from screen readers (`Element.hidden`): a closed side menu keeps its
+  place in the list, under the page. Handed on like the one above.
 - Text over a photo has no single background: reported as "over a picture", also for the
   review to look at. Text drawn inside an image is not seen at all.
 
@@ -143,11 +145,12 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
     listed = list(elements)
     place = {id(e): n for n, e in enumerate(listed)}
     under = beneath(listed, image.size, platform)
-    texts = [e for e in listed if e.text.strip() and not e.password and e.enabled
-             and not e.kind.endswith(platform.not_text_kinds)]
+    texts = [e for e in listed if platform.drawn_text(e).strip() and not e.password
+             and e.enabled and not e.kind.endswith(platform.not_text_kinds)]
     if len(texts) > MAX_BOXES:
         said.append(f"only the first {MAX_BOXES} of {len(texts)} texts were measured")
     for e in texts[:MAX_BOXES]:
+        drawn = platform.drawn_text(e)
         x1, y1, x2, y2 = (max(0, e.bounds[0]), max(0, e.bounds[1]),
                           min(width, e.bounds[2]), min(height, e.bounds[3]))
         if x2 - x1 < 8 or y2 - y1 < 8:
@@ -162,7 +165,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         if len(colours) < 2:
             continue                             # nothing drawn in this box
         background = colours[0][1]
-        text = " ".join(e.text.split())[:60]
+        text = " ".join(drawn.split())[:60]
         if len(colours) > BUSY_COLOURS:
             found.append(TextContrast(e.index, text, 0.0, NORMAL, None, "", hex_of(background),
                                       over_picture=True))
@@ -170,15 +173,17 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         ink = ink_of(colours_of(letters_of(box, background)), background)
         measured = ratio(ink, background)
         at = place[id(e)]
-        one_line = "\n" not in e.text and len(e.text) <= LARGE_TEXT_CHARS
+        one_line = "\n" not in drawn and len(drawn) <= LARGE_TEXT_CHARS
         tall = ink_height(box, background, ink)
-        font = tall / lines(e.text, tall, box.width) * scale / ink_share(e.text)
+        font = tall / lines(drawn, tall, box.width) * scale / ink_share(drawn)
         needed = LARGE if one_line and font >= LARGE_TEXT_POINTS else NORMAL
         # Beneath an open drawer, sheet or dialog the page may be under a shade, or may not
         # (a panel that draws none): code cannot tell. Text that is clear enough even so is
         # measured as ever; text that is not is handed on, never failed for a shade.
         shaded = at in under and measured < needed
-        if measured < HIDDEN or shaded or covered(e, listed[at + 1:]):
+        # what the app keeps from screen readers (a closed side menu) is often not drawn at
+        # all: the colours in its box are then another control's
+        if measured < HIDDEN or shaded or e.hidden or covered(e, listed[at + 1:]):
             found.append(TextContrast(e.index, text, shown(measured), NORMAL, None, hex_of(ink),
                                       hex_of(background), hidden=True))
             continue

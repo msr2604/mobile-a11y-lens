@@ -41,7 +41,7 @@ from a11y_lens.module import plural
 from a11y_lens.screenreader.announce import Announcement, announce, row_of, stop_for
 from a11y_lens.screenreader.audit import BLOCKS, Finding, audit
 
-VERSION = "screenreader-2"
+VERSION = "screenreader-3"
 MAX_STOPS = 120
 ACTS = ("tap", "long_press", "type")          # steps that need one control to be found
 FOUND, MISLED, LOST, UNLABELED, SKIPPED = "found", "misled", "lost", "unlabeled", "skipped"
