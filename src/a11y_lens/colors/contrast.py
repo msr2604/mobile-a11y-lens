@@ -149,8 +149,12 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
     listed = list(elements)
     place = {id(e): n for n, e in enumerate(listed)}
     under = beneath(listed, image.size, platform)
+    # a control that is off is exempt (1.4.3), and so is the text that names it: Compose
+    # says "off" on the control alone
+    off = {e.index for e in listed if not e.enabled}
     texts = [e for e in listed if platform.drawn_text(e).strip() and not e.password
-             and e.enabled and not e.kind.endswith(platform.not_text_kinds)]
+             and e.enabled and e.owner not in off
+             and not e.kind.endswith(platform.not_text_kinds)]
     if len(texts) > MAX_BOXES:
         said.append(f"only the first {MAX_BOXES} of {len(texts)} texts were measured")
     for e in texts[:MAX_BOXES]:

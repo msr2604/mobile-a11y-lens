@@ -263,6 +263,10 @@ def test_a_switched_off_control_is_not_measured() -> None:
     png = picture((255, 255, 255), [((20, 100, 380, 130), (190, 190, 190))])
     off = [el(0, "Save", bounds=(20, 100, 380, 130), enabled=False)]
     assert measure(png, off, points_per_pixel=1.0) == []
+    # Compose: the control is off, and the text that is its name does not say so
+    split = [el(0, "", bounds=(10, 90, 390, 140), enabled=False),
+             el(1, "Back", clickable=False, bounds=(20, 100, 380, 130), owner=0)]
+    assert measure(png, split, points_per_pixel=1.0) == []
 
 
 def test_a_bar_or_a_picture_is_not_measured_as_text() -> None:

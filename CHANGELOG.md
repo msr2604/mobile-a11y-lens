@@ -15,6 +15,8 @@ what the check got wrong. Results judged with an older version should be judged 
   words are measured as text. A box with no letters drawn in it (a gradient of another
   screen) is handed to the model, never failed. A button with words is no longer held to an icon's 3 to 1.
   A screen where nothing could be measured is "not checked", not "no problem found".
+  The text of a switched-off button is not measured, also when only the button says it is
+  off (Jetpack Compose).
 - **layout**: a box past the side of the screen is a place to look, never certain. Rows
   that scroll sideways are not counted.
 - **keys**: "not checked" on iOS, which never says what can take keyboard focus.
