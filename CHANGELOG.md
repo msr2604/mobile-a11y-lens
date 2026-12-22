@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-22)
 
 Fewer false findings. A review of real walks found several causes that blamed an app for
 what the check got wrong. Results judged with an older version should be judged again.
