@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 (2026-12-29)
 
 - **reader**: a row cut off by the bottom of the screen, its words still out of view, is no
   longer reported as a control with no name. TalkBack reads it once it is swiped to.
