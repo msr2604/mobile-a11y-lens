@@ -41,7 +41,7 @@ from a11y_lens.module import plural
 from a11y_lens.screenreader.announce import Announcement, announce, row_of, stop_for
 from a11y_lens.screenreader.audit import BLOCKS, Finding, audit
 
-VERSION = "screenreader-5"
+VERSION = "screenreader-7"
 MAX_STOPS = 120
 ACTS = ("tap", "long_press", "type")          # steps that need one control to be found
 FOUND, MISLED, LOST, UNLABELED, SKIPPED = "found", "misled", "lost", "unlabeled", "skipped"
@@ -218,8 +218,8 @@ def _step(llm: LLM | None, number: int, step: StepView, doing: str, platform: Pl
     wanted = row_of(wanted, step.screen.elements, report.stops) or wanted
     if not wanted.label:
         return result(UNLABELED, wanted.text, "",
-                      "the control that is needed has no name: a simulated screen reader "
-                      f"says only \"{wanted.text}\""), 0.0
+                      "the control that is needed has no name: a screen reader may say "
+                      f"only \"{wanted.text}\", or skip it silently"), 0.0
     if report.stops.index(wanted) >= MAX_STOPS:
         return result(UNSURE, wanted.text, "", f"the screen has more than {MAX_STOPS} stops "
                       "and the listener hears only the first of them; the control comes "

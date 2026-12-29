@@ -4,12 +4,12 @@ Five checks, each the same for any app on Android or iOS, each tied to a publish
 (WCAG 2.2: 4.1.2 Name, Role, Value; 2.4.6 Headings and Labels; 2.5.8 Target Size, and the
 platforms' own guidance of 48 dp on Android and 44 pt on iOS):
 
-- unlabeled: a control with no name. The screen reader says only "button": the person
-  cannot know what it does. This blocks. A picture or an icon with no name is filed apart
-  (unlabeled_image): it also lacks a text alternative (1.1.1). Two things are not counted:
-  a switch or a checkbox inside a row that has a name (the row is read out, and pressing
-  it flips the switch), and a control cut off by the edge of its list (its label has
-  scrolled out of view).
+- unlabeled: a control with no name. The screen reader says only "button", or passes over it
+  without a word (heard from TalkBack both ways): the person cannot know what it does. This
+  blocks. A picture or an icon with no name is filed apart (unlabeled_image): it also lacks
+  a text alternative (1.1.1). Two things are not counted: a switch or a checkbox inside a
+  row that has a name (the row is read out, and pressing it flips the switch), and a control
+  cut off by the edge of its list (its label has scrolled out of view).
 - vague label: a name that says nothing: a placeholder ("button", "image"), a resource
   name that leaked through ("ic_more_24"), or only a number ("7") on a screen that is not
   a keypad or a row of page numbers. This hinders.
@@ -121,12 +121,13 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
         cut_off = size < MIN_TARGET and (sliver or _cut_off(element, screen)
                                          or _behind(element, screen))
         if not stop.label:
-            if not cut_off and row_of(stop, screen.elements, stops) is None:
+            if (not cut_off and not _cut_row(element, screen)
+                    and row_of(stop, screen.elements, stops) is None):
                 picture = any(word in element.kind for word in pictures)
                 findings.append(Finding("unlabeled_image" if picture else "unlabeled",
                                         BLOCKS, stop.index,
-                                        f"a {what} with no name: a simulated screen reader "
-                                        f"says only \"{stop.text}\""))
+                                        f"a {what} with no name: a screen reader may say "
+                                        f"only \"{stop.text}\", or skip it silently"))
         elif ((VAGUE.match(stop.label) or (NUMBER.match(stop.label) and numbers < KEYPAD))
               and not _in_a_sentence(element, screen)):
             findings.append(Finding("vague_label", HINDERS, stop.index,
@@ -246,6 +247,17 @@ def _cut_off(control: Element, screen: Observation) -> bool:
     return any(abs(a - b) <= EDGE_SLACK
                for fx1, fy1, fx2, fy2 in frames
                for a, b in (((y1, fy1), (y2, fy2)) if flat else ((x1, fx1), (x2, fx2))))
+
+
+def _cut_row(control: Element, screen: Observation) -> bool:
+    """The top or the end of a row, whose words are out of view: it ends on an edge, and a
+    row like it (same kind, same sides) stands whole and taller on the screen. A real screen
+    reader brings the row into view and says its words, so a missing name proves nothing."""
+    x1, y1, x2, y2 = control.bounds
+    return _cut_off(control, screen) and any(
+        e is not control and e.kind == control.kind and e.clickable
+        and (e.bounds[0], e.bounds[2]) == (x1, x2) and e.bounds[3] - e.bounds[1] > y2 - y1
+        for e in screen.elements)
 
 
 BAR_WIDTH, BAR_HEIGHT = 0.9, 0.25    # of the screen: how wide and how tall a bar is

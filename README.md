@@ -31,7 +31,7 @@ colours  not checked       no text, icon or field could be measured, and no mode
 words    not checked       needs a model, and --no-model was given
 
 reader:
-  serious  unlabeled_image: home: a button with no name: a simulated screen reader says only "unlabeled, button"
+  serious  unlabeled_image: home: a button with no name: a screen reader may say only "unlabeled, button", or skip it silently
 
 1 fails, 1 no problem found, 2 not checked
 

@@ -328,3 +328,19 @@ def test_a_walk_that_had_to_guess_does_not_say_no_problem_found() -> None:
     assert "only by guessing" in guessed.summary
     named = by_ear("Save location")
     assert (named.verdict, named.findings) == ("no problem found", ())
+
+
+def test_a_row_cut_off_by_the_end_of_the_screen_is_not_a_control_with_no_name() -> None:
+    """MBTA Go's stop search: TalkBack scrolls the last row up and says its name."""
+    width, height = SIZE
+    whole = el(1, "Boylston", bounds=(42, height - 400, width - 42, height - 80))
+    end = el(2, "", bounds=(42, height - 76, width - 42, height))
+    kinds = [f.kind for f in audit(screen(whole, end)).findings]
+    assert "unlabeled" not in kinds
+    alone = [f.kind for f in audit(screen(end)).findings]      # no row like it: it is judged
+    assert "unlabeled" in alone
+    said = audit(screen(end)).findings[0].detail                # TalkBack does either
+    assert "may say only" in said
+    assert "or skip it silently" in said
+    inside = el(2, "", bounds=(42, height - 500, width - 42, height - 420))
+    assert "unlabeled" in [f.kind for f in audit(screen(whole, inside)).findings]

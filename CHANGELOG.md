@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **reader**: a row cut off by the bottom of the screen, its words still out of view, is no
+  longer reported as a control with no name. TalkBack reads it once it is swiped to.
+- **reader**: a control with no name now reads: a screen reader may say only "unlabeled,
+  button", or skip it silently. Real TalkBack was heard to do both.
+
 ## 0.4.0 (2026-12-28)
 
 - **reader**: a control the phone lists several times in the same place (on iOS a cell and
