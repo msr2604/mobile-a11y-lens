@@ -12,6 +12,7 @@ from journey_core.testing import FakeLLM, el
 from a11y_lens.colors import KINDS, luminance, measure, measure_parts, ratio, review, simulate
 from a11y_lens.colors.contrast import beneath, ink_share, on_top, shown
 from a11y_lens.colors.module import COLOURS, findings_of
+from a11y_lens.colors.pixels import without_icons
 from a11y_lens.colors.vision import MATRICES
 from a11y_lens.module import MODEL_FAILED, Shot, Step, Tools, Walked
 
@@ -205,7 +206,7 @@ def test_the_model_says_whether_a_faint_thing_is_text_or_a_part() -> None:
     assert set(COLOURS.rules) >= set(kinds) - {"other", "vanishes"}
     assert "vanishes" not in COLOURS.rules
     assert "only its colour set it apart" in seen[0].system  # vanishing: colour alone
-    assert result.version == "colours-6"
+    assert result.version == "colours-7"
 
 
 def test_a_bare_screenshot_is_reviewed_and_says_what_was_not_measured() -> None:
@@ -577,6 +578,29 @@ def test_a_fields_hint_is_measured_above_its_underline() -> None:
     plain = measure(png, [el(0, "Search", clickable=False, bounds=bounds)],
                     points_per_pixel=1.0)                        # not a field: no line looked for
     assert plain[0].text_colour == "#1e1e1e"
+
+
+def test_a_fields_hint_is_not_measured_by_the_icons_beside_it() -> None:
+    """Boston Trash Day: a black magnifier and a clear button in the field of a pale hint."""
+    pytest.importorskip("PIL.Image")
+    bounds = (20, 100, 380, 160)
+    hint = ("hint", (60, 100, 380, 160), (158, 158, 158))
+    icons = [("plus", (24, 100, 56, 160), (0, 0, 0)), ("plus", (340, 100, 380, 160), (60, 60, 60))]
+    found = measure(drawn([hint, *icons]), [field(0, "Search an item", bounds)],
+                    points_per_pixel=1.0)
+    assert [(m.text_colour, m.passes) for m in found] == [("#9e9e9e", False)]
+    framed = drawn([hint, *icons, ("outline", bounds, (90, 90, 90))])
+    found = measure(framed, [field(0, "Search an item", bounds)], points_per_pixel=1.0)
+    assert [(m.text_colour, m.passes) for m in found] == [("#9e9e9e", False)]
+    dark = ("hint", (60, 100, 380, 160), (30, 30, 30))
+    found = measure(drawn([dark, *icons]), [field(0, "Search an item", bounds)],
+                    points_per_pixel=1.0)
+    assert [m.passes for m in found] == [True]
+    # nothing but icons: it cannot be told which is the text, so nothing is painted out
+    image = pytest.importorskip("PIL.Image")
+    png = drawn(icons)
+    box = image.open(io.BytesIO(png)).convert("RGB").crop(bounds)
+    assert without_icons(box, (255, 255, 255), 1.0) is box
 
 
 def sheet_screen() -> tuple[bytes, list[Element]]:

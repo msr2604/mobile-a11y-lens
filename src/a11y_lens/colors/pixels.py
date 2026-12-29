@@ -11,6 +11,8 @@ from typing import Any
 
 RGB = tuple[int, int, int]
 MIN_SHARE = 0.004            # the strongest pixels making up this share of the box are the text
+WORD_GAP = 8                 # points: a wider gap in a line of text is no space between words
+ICON_WIDE = 32               # points: an icon in a text field is no wider
 LINE_SHARE = 0.8             # a line under a field's text crosses at least this share of it
 
 
@@ -49,6 +51,44 @@ def field_line(box: Any) -> tuple[int, RGB] | None:
         elif top >= 0:
             break                                # the line has ended
     return (top, colour) if top >= 0 else None
+
+
+def without_icons(box: Any, background: RGB, unit: float) -> Any:
+    """The box of a text field with the icons at its ends (a magnifier, a clear button)
+    painted out, so that the text is not measured by them. `unit`: pixels in a point.
+
+    What is drawn is split where a gap wider than a space between words runs from top to
+    bottom. The widest part is the text; a part beside it no wider than an icon, and less
+    than half as wide as the text, is an icon. The frame of the field, a line from side to
+    side near its top or bottom, joins them all and is painted out first. Where it cannot
+    be told (a word as short as an icon) the box is handed back as it is."""
+    chops = importlib.import_module("PIL.ImageChops")
+    image = importlib.import_module("PIL.Image")
+    plain = image.new("RGB", box.size, background)
+    differs = chops.difference(box, plain).convert("L").point(lambda v: 255 if v > 24 else 0)
+    clean, near = box.copy(), box.height // 4
+    for y in (*range(near), *range(box.height - near, box.height)):
+        row = (0, y, box.width, y + 1)
+        if differs.crop(row).histogram()[255] >= LINE_SHARE * box.width:
+            differs.paste(0, row)
+            clean.paste(background, row)
+    parts: list[list[int]] = []                  # first and last column of each
+    for x in range(box.width):
+        if differs.crop((x, 0, x + 1, box.height)).getbbox() is None:
+            continue
+        if parts and x - parts[-1][1] <= WORD_GAP * unit:
+            parts[-1][1] = x
+        else:
+            parts.append([x, x])
+    if len(parts) < 2:
+        return box
+    first, last = max(parts, key=lambda p: p[1] - p[0])
+    wide = min(ICON_WIDE * unit, (last - first) / 2)
+    if any(b - a > wide for a, b in parts if a != first):
+        return box
+    out = plain.copy()
+    out.paste(clean.crop((first, 0, last + 1, box.height)), (first, 0))
+    return out
 
 
 def _group(colour: RGB) -> RGB:

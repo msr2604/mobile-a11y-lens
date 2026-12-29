@@ -166,6 +166,41 @@ def test_text_partly_under_a_button_is_judged_by_what_is_left_of_it() -> None:
     assert passes("#aaaaaa") == [False]          # faint text is still found
 
 
+def test_a_dot_between_two_texts_is_decoration() -> None:
+    """OneBusAway, "5:25 PM · on time · Empty": the pale dots failed as text."""
+    def judged(text: str) -> list[bool | None]:
+        return [c.passes for c in measure(FAINT, (el(0, text, bounds=BOX),))]
+    assert judged("Faint words") == [False]
+    assert judged("·") == judged(" | ") == []
+
+
+def test_a_row_scrolled_out_of_its_sheet_is_not_measured() -> None:
+    """OneBusAway: a departure below the end of the sheet failed for a map's label."""
+    def judged(end: int, in_list: bool = True) -> list[bool | None]:
+        sheet = Element(0, "CollectionView", scrollable=True, bounds=(0, 100, 1080, end))
+        row = Element(1, "StaticText", desc="Faint words", in_list=in_list, bounds=BOX)
+        return [c.passes for c in measure(FAINT, (sheet, row), platform=IOS)]
+    assert judged(BOX[3]) == [False]
+    assert judged(BOX[1] + 10) == []
+    assert judged(BOX[1] + 10, in_list=False) == [False]     # not the sheet's: drawn over it
+
+
+def test_a_heading_and_the_field_below_it_are_not_two_controls() -> None:
+    """OneBusAway, "Add Bookmark": iOS lists the heading's row as a cell, like any other."""
+    def cell(n: int, top: int, *words: str) -> Element:
+        return Element(n, "Cell", clickable=True, child_text=list(words),
+                       bounds=(48, top, 1032, top + 150))
+
+    def same(*elements: Element) -> bool:
+        return "same_label" in [f.kind for f in audit(screen(*elements), platform=IOS).findings]
+    field = Element(2, "TextField", desc="Name", text="Home", clickable=True, editable=True,
+                    bounds=(96, 590, 990, 660))
+    value = Element(2, "Button", desc="Name", clickable=True, bounds=(48, 550, 1032, 700))
+    assert not same(cell(0, 400, "Name"), cell(1, 550, "Name"), field)
+    assert not same(cell(0, 400, "Name"), cell(1, 550, "Name", "1_754"), value)
+    assert same(cell(0, 400, "Name"), cell(1, 550, "Name"))          # two rows, nothing more
+
+
 def test_a_gradient_where_the_text_was_is_not_faint_text() -> None:
     """Pocket Casts: the list behind the player was measured on the player's gradient."""
     image = pytest.importorskip("PIL.Image").new("RGB", SIZE)

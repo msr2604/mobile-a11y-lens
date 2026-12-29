@@ -147,7 +147,8 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
                                        if kind == "small_target" else
                                        f"the platform advises at least {need} by {need}")))
     names = Counter(s.label.lower() for s in stops if s.actionable and s.label
-                    and s.index in shown and not _part_of_its_row(s, stops, by_index))
+                    and s.index in shown and not _part_of_its_row(s, stops, by_index)
+                    and not _heads_the_next(s, stops, by_index))
     for label, count in names.items():
         if count > 1:
             first = next(s for s in stops if s.actionable and s.label.lower() == label)
@@ -205,6 +206,24 @@ def _part_of_its_row(stop: Announcement, stops: list[Announcement],
                and by_index[o.index].contains(*mine.center)
                and (by_index[o.index].area, -o.index) > (mine.area, -mine.index)
                for o in stops)
+
+
+def _heads_the_next(stop: Announcement, stops: list[Announcement],
+                    by_index: dict[int, Element]) -> bool:
+    """A row of a table that only shows the name of the field or button in the next row
+    ("Stop ID" above the field "Stop ID"). iOS lists every row as a cell and does not say
+    which can be pressed, so a heading looks like a control. Two rows that both only show
+    the same words are still two of one name."""
+    row = by_index[stop.index]
+    if not row.kind.endswith("Cell") or row.text or row.desc or len(row.child_text) != 1:
+        return False
+    controls = [s for s in stops if s.actionable and s.index != stop.index]
+    if any(row.contains(*by_index[s.index].center) for s in controls):
+        return False                             # it holds a control: it is that control's row
+    after = next((by_index[s.index] for s in controls if s.index > stop.index), None)
+    return after is not None and any(
+        s.label.lower() == stop.label.lower() and after.contains(*by_index[s.index].center)
+        and bool(by_index[s.index].text or by_index[s.index].desc) for s in controls)
 
 
 def _cut_off(control: Element, screen: Observation) -> bool:

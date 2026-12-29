@@ -4,12 +4,17 @@
 
 - **reader**: a control the phone lists several times in the same place (on iOS a cell and
   the button that fills it) counts once. It used to be reported as "2 controls are all
-  named ...". A build judges older reader results again by itself.
+  named ...". So does a heading row and the field or button it names in the row below (iOS).
+  A build judges older reader results again by itself.
 - **colours**: text partly under other controls (the last lines of a list behind a bar of
   buttons) is no longer failed for those controls' letters: what is left in sight must
   measure low too, and with less than half left it is not judged. Texts scrolled out of
   the picture no longer use up the 150 texts measured on a screen, which could leave the
   text at its bottom unmeasured, and a text listed twice in one place is reported once. A
+  dot or bar that only stands between two texts is decoration, and is not measured; nor is
+  a row scrolled out of its list, which was judged by what is drawn there instead. A
+  field's hint is measured without the icons in the field: a dark magnifier hid that the
+  hint beside it was too faint. A
   build judges older colours results again.
 
 ## 0.3.0 (2026-12-22)

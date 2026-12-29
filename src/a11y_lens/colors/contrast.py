@@ -51,12 +51,16 @@ Seven things are left out, and said so:
   be seen in its box", for the model's review to look at.
 - Text the app keeps from screen readers (`Element.hidden`): a closed side menu keeps its
   place in the list, under the page. Handed on like the one above.
+- Text of a row scrolled out of its list, which iOS still lists (a sheet that ends above it).
+- A dot or a bar that only stands between two texts ("5:25 PM · on time"): decoration, which
+  1.4.3 leaves out.
 - Text over a photo has no single background: reported as "over a picture", also for the
   review to look at. Text drawn inside an image is not seen at all.
 
 A text field's own text (its hint, or what was typed) is measured above the line the
 field draws under it, on a platform whose fields draw one, so the line's colour and
-height are not taken for the letters'.
+height are not taken for the letters'. The icons at the ends of a field (a magnifier, a
+clear button), which lie in its box, are left out in the same way.
 
 Needs Pillow. Without it `measure` returns nothing.
 """
@@ -80,6 +84,7 @@ from a11y_lens.colors.pixels import (
     letters_of,
     ratio,
     strokes,
+    without_icons,
 )
 
 NORMAL, LARGE = 4.5, 3.0
@@ -93,6 +98,7 @@ RISES, HANGS = set("bdfhijklt"), set("gjpqy")
 LARGE_TEXT_CHARS = 40        # ...in a box of one line: longer text wraps and cannot be sized
 HIDDEN = 1.5                 # below this ratio nothing readable is drawn in the box
 BUSY_COLOURS = 60            # more distinct colours than this: a picture, not a flat ground
+SEPARATORS = frozenset("·•∙・|")   # alone, a mark between two texts: nothing to read
 MIN_STROKES = 3              # fewer strokes than this in every row: no word is drawn there
 MAX_BOXES = 150
 UNREADABLE = "the screenshot could not be read as a picture"
@@ -164,7 +170,9 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
                   if platform.drawn_text(e).strip() and not e.password
                   and e.enabled and e.owner not in off
                   and not e.kind.endswith(platform.not_text_kinds)
-                  and _in_picture(e, image.size)}.values())[::-1]
+                  and not set(platform.drawn_text(e).strip()) <= SEPARATORS
+                  and _in_picture(e, image.size)
+                  and not _scrolled_away(e, listed[:place[id(e)]], platform)}.values())[::-1]
     if len(texts) > MAX_BOXES:
         said.append(f"only the first {MAX_BOXES} of {len(texts)} texts were measured")
     for e in texts[:MAX_BOXES]:
@@ -176,6 +184,9 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
                 continue                         # nothing but the line: no text to see
             box = box.crop((0, 0, box.width, line[0]))   # the letters, not the line
         colours = colours_of(box)
+        if e.editable and len(colours) > 1:
+            box = without_icons(box, colours[0][1], 1 / scale)
+            colours = colours_of(box)
         if len(colours) < 2:
             continue                             # nothing drawn in this box
         text = " ".join(drawn.split())[:60]
@@ -226,6 +237,20 @@ def _in_picture(e: Element, size: tuple[int, int]) -> bool:
     """Enough of it is in the picture to measure."""
     x1, y1, x2, y2 = _clipped(e.bounds, size)
     return x2 - x1 >= 8 and y2 - y1 >= 8
+
+
+def _scrolled_away(e: Element, earlier: list[Element], platform: PlatformProfile) -> bool:
+    """Most of it lies outside the list that holds it (iOS lists a row that is scrolled past
+    the end of a sheet): it is not drawn, and what is drawn there is something else. The list
+    is the nearest one listed before it that is as wide; where another list listed before it
+    does hold its place, it is taken to be drawn."""
+    if not e.in_list or e.area <= 0:
+        return False
+    x1, y1, x2, y2 = e.bounds
+    held = [max(0, min(y2, o.bounds[3]) - max(y1, o.bounds[1])) for o in earlier
+            if platform.is_scroller(o) and o.area > 0
+            and o.bounds[0] <= x1 and x2 <= o.bounds[2]]
+    return bool(held) and max(held) < IN_SIGHT * (y2 - y1)
 
 
 def _read(box: Any, background: RGB, drawn: str, scale: float) -> tuple[RGB, float, float]:
