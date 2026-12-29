@@ -10,6 +10,7 @@ from journey_core.llm import Request
 from journey_core.platform import IOS
 from journey_core.screen import Element, Observation
 from journey_core.testing import PNG, FakeLLM, el
+from PIL import Image, ImageDraw, ImageFont
 
 from a11y_lens.colors import COLOURS, measure, measure_parts
 from a11y_lens.keys import KEYS
@@ -113,6 +114,56 @@ def test_what_the_keyboard_covers_is_not_measured() -> None:
     covered = screen(text, keyboard=True, keyboard_top=300)
     # ...and a screen where nothing could be measured is never "no problem found"
     assert shot_verdict(covered, Tools(None)) == ("not checked", [])
+
+
+def test_a_line_behind_a_bar_of_buttons_is_not_measured_by_their_letters() -> None:
+    """Joplin's log on iOS: the list goes on under two buttons side by side, and the middle
+    of a line falls in the gap between them. The buttons' blue is their own."""
+    image = Image.new("RGB", (1200, 600), "white")
+    draw = ImageDraw.Draw(image)
+    draw.text((200, 505), "Refresh", fill="#5aa9ff", font=ImageFont.load_default(40))
+    draw.text((800, 505), "Errors only", fill="#5aa9ff", font=ImageFont.load_default(40))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+
+    def text(n: int, words: str, top: int) -> Element:
+        return Element(n, "StaticText", desc=words, bounds=(0, top, 1200, top + 72))
+
+    line = text(0, "12:00 a line of the log", 490)
+    twice = text(1, "12:00 a line of the log", 490)
+    far = [text(n, f"line {n}", 600 + 72 * n) for n in range(2, 200)]     # scrolled away
+    bar = [Element(200, "Button", desc="Refresh", clickable=True, bounds=(0, 480, 596, 560)),
+           Element(201, "Button", desc="Errors only", clickable=True,
+                   bounds=(604, 480, 1200, 560)),
+           Element(202, "StaticText", desc="Refresh", bounds=(190, 495, 380, 555))]
+    notes: list[str] = []
+    found = {m.text: m.passes for m in measure(out.getvalue(), [line, twice, *far, *bar],
+                                               platform=IOS, notes=notes)}
+    assert found == {"Refresh": False, "12:00 a line of the log": None}
+    assert notes == []
+    # one button over a part of it, and none of the line drawn beside it: not judged either
+    image.paste("white", (0, 480, 596, 560))
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    assert [m.passes for m in measure(out.getvalue(), [line, bar[1]], platform=IOS)] == [None]
+
+
+def test_text_partly_under_a_button_is_judged_by_what_is_left_of_it() -> None:
+    def passes(colour: str) -> list[bool | None]:
+        image = Image.new("RGB", (1000, 200), "white")
+        draw = ImageDraw.Draw(image)
+        draw.text((20, 60), "A long line of the page", fill=colour,
+                  font=ImageFont.load_default(36))
+        draw.rectangle((700, 40, 1000, 140), fill="#999999")     # a floating button
+        out = io.BytesIO()
+        image.save(out, "PNG")
+        return [m.passes for m in measure(out.getvalue(), [
+            el(0, "A long line of the page", clickable=False, bounds=(0, 50, 900, 110)),
+            Element(1, "android.widget.Button", clickable=True, bounds=(700, 40, 1000, 140)),
+        ], points_per_pixel=0.4)]
+
+    assert passes("#111111") == [True]
+    assert passes("#aaaaaa") == [False]          # faint text is still found
 
 
 def test_a_gradient_where_the_text_was_is_not_faint_text() -> None:

@@ -20,7 +20,7 @@ colours, so it is measured here by code, not judged by a model:
    Bold text counts as large from 14 points, but whether text is bold cannot be read
    from the screen, so text between 14 and 18 points is held to 4.5 to 1, the stricter.
 
-Six things are left out, and said so:
+Seven things are left out, and said so:
 
 - Text of a control that is switched off: the rule does not apply to inactive controls.
 - The "text" of a progress bar, a slider or a picture: it is the bar's value or the
@@ -39,6 +39,10 @@ Six things are left out, and said so:
   (journey_core.platform). Then only the text
   drawn after the layer begins is measured. Known limit: a dimming with none of these signs is
   measured as it looks.
+- Text that measures low with less than half of it in sight, under elements drawn later (a
+  bar of buttons over the last lines of a list). With more in sight that part is measured
+  again, so a button's letters are not taken for the text's. Known limit: faint text
+  partly under a control with clear letters is measured by those, and passes.
 - Text whose box shows almost no contrast (under 1.5 to 1). Nearly always it is covered
   by something else (a panel opened over it); rarely it is written too faintly to see.
   So is text whose box has two colours but no strokes of letters: the text was still
@@ -67,6 +71,7 @@ from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Element
 
 from a11y_lens.colors.pixels import (
+    RGB,
     colours_of,
     field_line,
     hex_of,
@@ -91,6 +96,7 @@ BUSY_COLOURS = 60            # more distinct colours than this: a picture, not a
 MIN_STROKES = 3              # fewer strokes than this in every row: no word is drawn there
 MAX_BOXES = 150
 UNREADABLE = "the screenshot could not be read as a picture"
+IN_SIGHT = 0.5               # with less of a text than this left uncovered, it is not judged
 ROW_COVER = 3                # a box holding the text, at most this many times its height, is
 #                              its row (made tappable), not something drawn over it
 # An open layer (a bottom sheet, a dialog, a drawer) the page beneath is shaded under is
@@ -152,18 +158,18 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
     # a control that is off is exempt (1.4.3), and so is the text that names it: Compose
     # says "off" on the control alone
     off = {e.index for e in listed if not e.enabled}
-    texts = [e for e in listed if platform.drawn_text(e).strip() and not e.password
-             and e.enabled and e.owner not in off
-             and not e.kind.endswith(platform.not_text_kinds)]
+    # A text scrolled out of the picture has no pixels, and one listed twice in one place
+    # (iOS lists a text inside a text) is one text: neither uses up a place of the limit.
+    texts = list({(e.bounds, platform.drawn_text(e)): e for e in reversed(listed)
+                  if platform.drawn_text(e).strip() and not e.password
+                  and e.enabled and e.owner not in off
+                  and not e.kind.endswith(platform.not_text_kinds)
+                  and _in_picture(e, image.size)}.values())[::-1]
     if len(texts) > MAX_BOXES:
         said.append(f"only the first {MAX_BOXES} of {len(texts)} texts were measured")
     for e in texts[:MAX_BOXES]:
         drawn = platform.drawn_text(e)
-        x1, y1, x2, y2 = (max(0, e.bounds[0]), max(0, e.bounds[1]),
-                          min(width, e.bounds[2]), min(height, e.bounds[3]))
-        if x2 - x1 < 8 or y2 - y1 < 8:
-            continue
-        box = image.crop((x1, y1, x2, y2))
+        box = image.crop(_clipped(e.bounds, image.size))
         line = field_line(box) if e.editable and platform.underlined_fields else None
         if line is not None:
             if line[0] < 8:
@@ -172,19 +178,23 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         colours = colours_of(box)
         if len(colours) < 2:
             continue                             # nothing drawn in this box
-        background = colours[0][1]
         text = " ".join(drawn.split())[:60]
         if len(colours) > BUSY_COLOURS:
-            found.append(TextContrast(e.index, text, 0.0, NORMAL, None, "", hex_of(background),
-                                      over_picture=True))
+            found.append(TextContrast(e.index, text, 0.0, NORMAL, None, "",
+                                      hex_of(colours[0][1]), over_picture=True))
             continue
-        ink = ink_of(colours_of(letters_of(box, background)), background)
-        measured = ratio(ink, background)
+        background = colours[0][1]
         at = place[id(e)]
-        one_line = "\n" not in drawn and len(drawn) <= LARGE_TEXT_CHARS
-        tall = ink_height(box, background, ink)
-        font = tall / lines(drawn, tall, box.width) * scale / ink_share(drawn)
-        needed = LARGE if one_line and font >= LARGE_TEXT_POINTS else NORMAL
+        ink, measured, needed = _read(box, background, drawn, scale)
+        # A low contrast may be that of the letters of something drawn over a part of the
+        # text. What is left in sight can clear the text of it, never fail one that passed:
+        # letters cut to a sliver are all soft edge, and look faint.
+        over = _laid_over(e, listed[at + 1:], box.size) if measured < needed else []
+        left = _in_sight(box, over) if over else (box, background)
+        out_of_sight = left is None
+        if over and left is not None:
+            box, background = left
+            ink, measured, needed = _read(box, background, drawn, scale)
         # Beneath an open drawer, sheet or dialog the page may be under a shade, or may not
         # (a panel that draws none): code cannot tell. Text that is clear enough even so is
         # measured as ever; text that is not is handed on, never failed for a shade.
@@ -193,7 +203,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         # all: the colours in its box are then another control's
         undrawn = measured < needed and strokes(box, background, ink) < min(
             MIN_STROKES, sum(not c.isspace() for c in drawn))
-        if (measured < HIDDEN or shaded or undrawn or e.hidden
+        if (measured < HIDDEN or shaded or undrawn or e.hidden or out_of_sight
                 or covered(e, listed[at + 1:])):
             found.append(TextContrast(e.index, text, shown(measured), NORMAL, None, hex_of(ink),
                                       hex_of(background), hidden=True))
@@ -201,6 +211,61 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         found.append(TextContrast(e.index, text, shown(measured), needed, measured >= needed,
                                   hex_of(ink), hex_of(background)))
     return sorted(found, key=lambda c: (c.over_picture or c.hidden, c.ratio))
+
+
+Box = tuple[int, int, int, int]
+
+
+def _clipped(bounds: Box, size: tuple[int, int]) -> Box:
+    """The part of the box that is in the picture."""
+    return (max(0, bounds[0]), max(0, bounds[1]), min(size[0], bounds[2]),
+            min(size[1], bounds[3]))
+
+
+def _in_picture(e: Element, size: tuple[int, int]) -> bool:
+    """Enough of it is in the picture to measure."""
+    x1, y1, x2, y2 = _clipped(e.bounds, size)
+    return x2 - x1 >= 8 and y2 - y1 >= 8
+
+
+def _read(box: Any, background: RGB, drawn: str, scale: float) -> tuple[RGB, float, float]:
+    """The colour of the letters in the box, their contrast, and the contrast they need."""
+    ink = ink_of(colours_of(letters_of(box, background)), background)
+    tall = ink_height(box, background, ink)
+    font = tall / lines(drawn, tall, box.width) * scale / ink_share(drawn)
+    one_line = "\n" not in drawn and len(drawn) <= LARGE_TEXT_CHARS
+    needed = LARGE if one_line and font >= LARGE_TEXT_POINTS else NORMAL
+    return ink, ratio(ink, background), needed
+
+
+def _laid_over(e: Element, later: list[Element], size: tuple[int, int]) -> list[Box]:
+    """Where in the text's box (`size` wide and high) something drawn after it lies over a
+    part of it. Not what lies wholly within the text (a part of it), nor what holds all of
+    it (its row or card, or a cover: see `covered`)."""
+    x1, y1, x2, y2 = e.bounds
+    left, top = max(0, x1), max(0, y1)
+    found = []
+    for o in later:
+        ox1, oy1, ox2, oy2 = o.bounds
+        inside = ox1 >= x1 and oy1 >= y1 and ox2 <= x2 and oy2 <= y2
+        holds = ox1 <= x1 and oy1 <= y1 and ox2 >= x2 and oy2 >= y2
+        part = _clipped((ox1 - left, oy1 - top, ox2 - left, oy2 - top), size)
+        if not inside and not holds and part[0] < part[2] and part[1] < part[3]:
+            found.append(part)
+    return found
+
+
+def _in_sight(box: Any, over: list[Box]) -> tuple[Any, RGB] | None:
+    """The box with what lies over it painted out in the background of the rest, and that
+    background. None when less than `IN_SIGHT` of the box is left."""
+    image = importlib.import_module("PIL.Image")
+    free = image.new("L", box.size, 255)
+    for part in over:
+        free.paste(0, part)
+    if free.histogram()[255] < IN_SIGHT * box.width * box.height:
+        return None
+    background = colours_of(box, free)[0][1]
+    return image.composite(box, image.new("RGB", box.size, background), free), background
 
 
 def shown(value: float) -> float:

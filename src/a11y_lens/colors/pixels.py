@@ -132,12 +132,18 @@ def strokes(box: Any, background: RGB, ink: RGB) -> int:
     return most
 
 
-def colours_of(box: Any) -> list[tuple[int, RGB]]:
+def colours_of(box: Any, only: Any = None) -> list[tuple[int, RGB]]:
     """The box's colours, most common first. Near-identical shades are counted together
     (32 levels a channel), and each group is given its true average colour, so a ratio
-    worked out from it is not shifted by the grouping."""
+    worked out from it is not shifted by the grouping. `only`: a mask as large as the box
+    (0 or 255), to count the pixels where it is 255."""
     groups: dict[RGB, list[int]] = {}
-    for count, (r, g, b) in box.getcolors(maxcolors=box.width * box.height) or []:
+    if only is not None:
+        box = box.copy()
+        box.putalpha(only)
+    for count, (r, g, b, *alpha) in box.getcolors(maxcolors=box.width * box.height) or []:
+        if alpha == [0]:
+            continue
         group = groups.setdefault(_group((r, g, b)), [0, 0, 0, 0])
         group[0] += count
         group[1] += r * count
