@@ -5,4 +5,4 @@ them (`a11y_lens.modules`). Hand a check a screenshot or a walked journey; get b
 verdict, a summary and findings.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-28)
 
 - **reader**: a control the phone lists several times in the same place (on iOS a cell and
   the button that fills it) counts once. It used to be reported as "2 controls are all
