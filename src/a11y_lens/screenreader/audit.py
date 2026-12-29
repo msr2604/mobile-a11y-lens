@@ -196,12 +196,15 @@ UNNAMED = "a control with no name"
 
 def _part_of_its_row(stop: Announcement, stops: list[Announcement],
                      by_index: dict[int, Element]) -> bool:
-    """A control inside a row of the same name (on iOS a cell and the switch in it): one
-    thing read twice, not two that cannot be told apart."""
+    """A control in the same place as another of the same name: inside a row (on iOS a cell
+    and the switch in it), or a copy of it, as large as it (a cell and the button that fills
+    it). One thing listed twice, not two that cannot be told apart. Of copies as large as
+    each other the first one listed counts."""
     mine = by_index[stop.index]
     return any(o.index != stop.index and o.actionable and o.label.lower() == stop.label.lower()
                and by_index[o.index].contains(*mine.center)
-               and by_index[o.index].area > mine.area for o in stops)
+               and (by_index[o.index].area, -o.index) > (mine.area, -mine.index)
+               for o in stops)
 
 
 def _cut_off(control: Element, screen: Observation) -> bool:

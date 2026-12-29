@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **reader**: a control the phone lists several times in the same place (on iOS a cell and
+  the button that fills it) counts once. It used to be reported as "2 controls are all
+  named ...". A build judges older reader results again by itself.
+
 ## 0.3.0 (2026-12-22)
 
 Fewer false findings. A review of real walks found several causes that blamed an app for

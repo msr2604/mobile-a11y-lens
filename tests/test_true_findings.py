@@ -174,6 +174,23 @@ def test_a_row_and_the_switch_in_it_are_one_thing() -> None:
     assert same(row, other)
 
 
+def test_one_control_listed_several_times_is_one_control() -> None:
+    """Pocket Casts on iOS: a menu's cell and the button that fills it. Joplin on iOS: the
+    same table cell four times over."""
+    def same(*elements: Element) -> list[str]:
+        return [f.detail for f in audit(screen(*elements), platform=IOS).findings
+                if f.kind == "same_label"]
+
+    def cell(index: int, top: int, kind: str = "Cell") -> Element:
+        return Element(index, kind, desc="Logs", clickable=True, bounds=(0, top, 900, top + 126))
+
+    assert same(cell(0, 400), cell(1, 400, "Button")) == []
+    assert same(*(cell(n, 400) for n in range(4))) == []
+    # a second one elsewhere is still a second one, and each place counts once
+    [found] = same(cell(0, 400), cell(1, 400, "Button"), cell(2, 700), cell(3, 700, "Button"))
+    assert found.startswith("2 controls")
+
+
 def test_what_lies_below_the_screen_is_not_judged_yet() -> None:
     far = Element(0, "Switch", clickable=True, checkable=True, bounds=(800, 3000, 1040, 3120))
     assert audit(screen(far), platform=IOS).findings == []
