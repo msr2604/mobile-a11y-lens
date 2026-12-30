@@ -10,9 +10,9 @@ from journey_core.screen import Element, Observation
 from journey_core.testing import FakeLLM, el
 
 from a11y_lens.colors import KINDS, luminance, measure, measure_parts, ratio, review, simulate
-from a11y_lens.colors.contrast import beneath, ink_share, on_top, shown
+from a11y_lens.colors.contrast import beneath, covered, ink_share, on_top, shown
 from a11y_lens.colors.module import COLOURS, findings_of
-from a11y_lens.colors.pixels import without_icons
+from a11y_lens.colors.pixels import busy, picture_of, without_icons
 from a11y_lens.colors.vision import MATRICES
 from a11y_lens.module import MODEL_FAILED, Shot, Step, Tools, Walked
 
@@ -206,7 +206,7 @@ def test_the_model_says_whether_a_faint_thing_is_text_or_a_part() -> None:
     assert set(COLOURS.rules) >= set(kinds) - {"other", "vanishes"}
     assert "vanishes" not in COLOURS.rules
     assert "only its colour set it apart" in seen[0].system  # vanishing: colour alone
-    assert result.version == "colours-7"
+    assert result.version == "colours-8"
 
 
 def test_a_bare_screenshot_is_reviewed_and_says_what_was_not_measured() -> None:
@@ -766,3 +766,32 @@ def test_an_articles_own_web_view_is_not_taken_for_a_shade() -> None:
     assert on_top([page, scroller, sheet, item], size) is None   # a scrolling page
     same = Element(index=2, cls="android.widget.FrameLayout", bounds=(0, 0, 1080, 2400))
     assert on_top([page, shade, same, item], size) is None       # nothing smaller after it
+
+
+# ---- a real iPhone's screenshots ---------------------------------------------------------
+def test_many_soft_shades_on_a_flat_ground_are_no_picture() -> None:
+    shades = [(1, (n, n, n)) for n in range(100)]
+    assert not busy([(300, (255, 255, 255)), *shades])
+    assert busy([(90, (255, 255, 255)), *shades])          # no colour fills the box
+    assert not busy([(5, (0, 0, 0)), (5, (255, 255, 255))])
+
+
+def test_a_wide_colour_screenshot_is_read_in_srgb() -> None:
+    image = pytest.importorskip("PIL.Image")
+    cms = pytest.importorskip("PIL.ImageCms")
+    out = io.BytesIO()
+    srgb = cms.ImageCmsProfile(cms.createProfile("sRGB")).tobytes()
+    image.new("RGB", (20, 20), (200, 80, 40)).save(out, "PNG", icc_profile=srgb)
+    same = picture_of(out.getvalue()).getpixel((5, 5))
+    assert all(abs(a - b) <= 1 for a, b in zip(same, (200, 80, 40), strict=True))
+    out = io.BytesIO()
+    image.new("RGB", (20, 20), (200, 80, 40)).save(out, "PNG", icc_profile=b"not a profile")
+    assert picture_of(out.getvalue()).getpixel((5, 5)) == (200, 80, 40)
+
+
+def test_the_area_ios_lays_bars_out_in_covers_nothing() -> None:
+    text = Element(0, "StaticText", text="Hello", bounds=(20, 100, 200, 120))
+    area = Element(1, "Toolbar", desc="Toolbar", bounds=(0, 0, 400, 800))
+    bar = Element(1, "Toolbar", desc="Toolbar", bounds=(0, 60, 400, 160))
+    assert not covered(text, [area])
+    assert covered(text, [bar])

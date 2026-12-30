@@ -31,16 +31,24 @@ over a photo.
 Input: one screenshot and the screen's elements. Needs Pillow; without it, nothing.
 """
 
-import importlib
-import io
 from dataclasses import asdict, dataclass
 from typing import Any
 
 from journey_core.platform import ANDROID, PlatformProfile
 from journey_core.screen import Element
 
-from a11y_lens.colors.contrast import BUSY_COLOURS, beneath, can_measure, covered, shown
-from a11y_lens.colors.pixels import RGB, colours_of, field_line, hex_of, ink_of, letters_of, ratio
+from a11y_lens.colors.contrast import beneath, can_measure, covered, shown
+from a11y_lens.colors.pixels import (
+    BUSY_COLOURS,
+    RGB,
+    colours_of,
+    field_line,
+    hex_of,
+    ink_of,
+    letters_of,
+    picture_of,
+    ratio,
+)
 
 NEEDED = 3.0                 # WCAG 1.4.11
 ICON, FIELD = "icon", "field"
@@ -74,7 +82,7 @@ def measure_parts(png: bytes, elements: tuple[Element, ...] | list[Element],
     if not can_measure() or not png or not elements:
         return []
     try:
-        image = importlib.import_module("PIL.Image").open(io.BytesIO(png)).convert("RGB")
+        image = picture_of(png)
     except Exception:
         return []
     found: list[PartContrast] = []

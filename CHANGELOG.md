@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 (2026-12-29)
+
+- **colours**: text on a real iPhone's screenshots is measured. Their wide colours (Display
+  P3) are now read as sRGB, and the many soft shades at the edges of letters are no longer
+  taken for a picture when one flat colour fills most of the box.
+- **colours**: the whole-screen "Toolbar" iOS lists for laying out an app's bars no longer
+  counts as something drawn over the page.
+- **colours**: the check's own version is now `colours-8`, so saved results are judged again.
+
 ## 0.4.1 (2026-12-29)
 
 - **reader**: a row cut off by the bottom of the screen, its words still out of view, is no

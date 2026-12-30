@@ -67,7 +67,6 @@ Needs Pillow. Without it `measure` returns nothing.
 
 import importlib
 import importlib.util
-import io
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -76,12 +75,14 @@ from journey_core.screen import Element
 
 from a11y_lens.colors.pixels import (
     RGB,
+    busy,
     colours_of,
     field_line,
     hex_of,
     ink_height,
     ink_of,
     letters_of,
+    picture_of,
     ratio,
     strokes,
     without_icons,
@@ -97,7 +98,6 @@ CAP_SHARE, SMALL_SHARE, BELOW_SHARE = 0.72, 0.53, 0.21
 RISES, HANGS = set("bdfhijklt"), set("gjpqy")
 LARGE_TEXT_CHARS = 40        # ...in a box of one line: longer text wraps and cannot be sized
 HIDDEN = 1.5                 # below this ratio nothing readable is drawn in the box
-BUSY_COLOURS = 60            # more distinct colours than this: a picture, not a flat ground
 SEPARATORS = frozenset("·•∙・|")   # alone, a mark between two texts: nothing to read
 MIN_STROKES = 3              # fewer strokes than this in every row: no word is drawn there
 MAX_BOXES = 150
@@ -150,7 +150,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
     if not can_measure() or not png:
         return []
     try:
-        image = importlib.import_module("PIL.Image").open(io.BytesIO(png)).convert("RGB")
+        image = picture_of(png)
     except Exception as err:                     # Pillow raises many kinds for a bad file
         said.append(f"{UNREADABLE}: {type(err).__name__}")
         return []
@@ -190,7 +190,7 @@ def measure(png: bytes, elements: tuple[Element, ...] | list[Element],
         if len(colours) < 2:
             continue                             # nothing drawn in this box
         text = " ".join(drawn.split())[:60]
-        if len(colours) > BUSY_COLOURS:
+        if busy(colours):
             found.append(TextContrast(e.index, text, 0.0, NORMAL, None, "",
                                       hex_of(colours[0][1]), over_picture=True))
             continue
@@ -323,6 +323,14 @@ def lines(text: str, tall: int, width: int) -> int:
     return 6
 
 
+def _lays_out(o: Element) -> bool:
+    """A "Toolbar" that is taller than wide is no bar: iOS lists one, named only by its
+    kind, for the whole area an app's bars are laid out in. It draws nothing itself."""
+    x1, y1, x2, y2 = o.bounds
+    return (o.kind == "Toolbar" and o.label in ("", o.kind) and not o.clickable
+            and y2 - y1 > x2 - x1)
+
+
 def covered(e: Element, later: list[Element]) -> bool:
     """Something drawn after `e` lies over its middle, and is not a part of it. A box of
     the same row that holds all of the text (the row made tappable, a see-through layer
@@ -333,6 +341,8 @@ def covered(e: Element, later: list[Element]) -> bool:
     cx, cy = e.center
     x1, y1, x2, y2 = e.bounds
     for o in later:
+        if _lays_out(o):
+            continue
         ox1, oy1, ox2, oy2 = o.bounds
         inside = ox1 >= x1 and oy1 >= y1 and ox2 <= x2 and oy2 <= y2
         holds = ox1 <= x1 and oy1 <= y1 and ox2 >= x2 and oy2 >= y2

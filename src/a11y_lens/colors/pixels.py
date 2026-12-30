@@ -7,12 +7,15 @@ A box is a Pillow image (Pillow is loaded only when a box is handed in).
 """
 
 import importlib
+import io
 from typing import Any
 
 RGB = tuple[int, int, int]
 MIN_SHARE = 0.004            # the strongest pixels making up this share of the box are the text
 WORD_GAP = 8                 # points: a wider gap in a line of text is no space between words
 ICON_WIDE = 32               # points: an icon in a text field is no wider
+BUSY_COLOURS = 60            # more distinct colours than this may be a picture...
+GROUND_SHARE = 0.5           # ...unless one colour fills this share of the box: a flat ground
 LINE_SHARE = 0.8             # a line under a field's text crosses at least this share of it
 
 
@@ -30,6 +33,30 @@ def ratio(a: RGB, b: RGB) -> float:
     """The WCAG contrast ratio of two colours, from 1 (the same) to 21 (black on white)."""
     high, low = sorted((luminance(a), luminance(b)), reverse=True)
     return (high + 0.05) / (low + 0.05)
+
+
+def picture_of(png: bytes) -> Any:
+    """The screenshot, in the colours WCAG's arithmetic is for (sRGB). A real iPhone saves
+    its screen in a wider range (Display P3) and says so in the file; the same numbers mean
+    other colours there."""
+    image = importlib.import_module("PIL.Image").open(io.BytesIO(png))
+    profile = image.info.get("icc_profile")
+    plain = image.convert("RGB")
+    if not profile:
+        return plain
+    try:
+        cms = importlib.import_module("PIL.ImageCms")
+        return cms.profileToProfile(plain, io.BytesIO(profile), cms.createProfile("sRGB"))
+    except Exception:                # a profile that cannot be used, or Pillow without it
+        return plain
+
+
+def busy(colours: list[tuple[int, RGB]]) -> bool:
+    """These colours (`colours_of`) are a picture's, not those of letters on a flat ground.
+    The soft edges of letters alone can make many shades (they do on a real iPhone), but
+    then one colour, the ground, still fills most of the box."""
+    return (len(colours) > BUSY_COLOURS
+            and colours[0][0] < GROUND_SHARE * sum(n for n, _ in colours))
 
 
 def field_line(box: Any) -> tuple[int, RGB] | None:

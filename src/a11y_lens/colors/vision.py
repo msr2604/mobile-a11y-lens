@@ -20,6 +20,8 @@ import importlib
 import importlib.util
 import io
 
+from a11y_lens.colors.pixels import picture_of
+
 KINDS = ("protan", "deutan", "tritan", "no colour")
 WHO = {
     "protan": "people with weak or no red vision (protanopia)",
@@ -51,7 +53,7 @@ def simulate(png: bytes, kind: str, max_side: int = 900) -> bytes | None:
     if kind not in KINDS or not can_simulate() or not png:
         return None
     try:
-        image = importlib.import_module("PIL.Image").open(io.BytesIO(png)).convert("RGB")
+        image = picture_of(png)
         scale = max_side / max(image.size) if max_side else 1.0
         if scale < 1:
             image = image.resize((max(1, round(image.width * scale)),
