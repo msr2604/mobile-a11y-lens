@@ -25,5 +25,20 @@ Each check has a README under `src/a11y_lens/` with the detail.
 | `shot` | `reader`, `keys`, `colours`, `words`. Name `layout` to add it. `--language fr` adds `localization` |
 | `walk` | every check for that kind of walk (light, dark, large-text, motion, by-ear, a language), read from `run.json` |
 
-`mobile-a11y-lens list` prints the same list. `list --json` adds the WCAG 2.2 rule each
-kind of finding is filed under.
+`mobile-a11y-lens list` prints the same list.
+
+## 📏 Which WCAG 2.2 rules
+
+| Check | Rules its findings bear on |
+|---|---|
+| `reader` | 1.1.1, 1.3.2, 2.4.6, 2.5.8, 4.1.2 |
+| `by-ear` | 4.1.2 |
+| `keys` | 2.1.1, 2.5.1 |
+| `colours` | 1.4.1, 1.4.3, 1.4.11 |
+| `layout` | 1.4.4 |
+| `motion` | 2.2.1, 2.2.2 |
+| `words` | 2.4.6, 3.3.3 |
+| `localization` | none: no single WCAG rule covers a poor translation |
+
+With `--json`, `shot` and `walk` put the rules on each finding (`rules`), and `list` gives
+them for each kind of finding (`rules_by_kind`). Some hints have none.
