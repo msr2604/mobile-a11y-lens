@@ -345,4 +345,5 @@ class Module:
                 "version": self.version,
                 "opt_in": self.opt_in,
                 "journeys": self.judge is not None, "screenshots": self.judge_shot is not None,
-                "rules": sorted({rule for rules in self.rules.values() for rule in rules})}
+                "rules": sorted({rule for rules in self.rules.values() for rule in rules}),
+                "rules_by_kind": {kind: list(rules) for kind, rules in self.rules.items()}}

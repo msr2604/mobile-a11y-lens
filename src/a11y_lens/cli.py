@@ -14,8 +14,8 @@ Every command answers in the same shape. With `--json`:
                              "facts": {...}, "cost_usd": ...}, ...},
      "note":    what the results are, and are not, evidence of}
 
-Each entry in `results` is a check's `Result.to_dict()` with the check's name beside it,
-the way journey files its results. Without `--json`, a short table for people, with the
+Each entry in `results` is a check's `Result.to_dict()` with the check's name beside it and
+each finding's WCAG rules (`rules`). Without `--json`, a short table for people, with the
 same note under it.
 
 The exit code: 0 when no check fails, 1 when one does (with `--strict`, also when one asks
@@ -445,9 +445,14 @@ def _not_ready(llm: LLM) -> str:
 
 
 def filed(p: Pick, result: Result) -> dict[str, Any]:
-    """One check's result as it is printed: the check, then `Result.to_dict()`."""
+    """One check's result as it is printed: the check, then `Result.to_dict()`, with the
+    WCAG rules of its kind beside each finding. They are looked up here and are not part
+    of `Finding`, so results other tools have saved keep their shape."""
+    printed = result.to_dict()
+    for finding in printed["findings"]:
+        finding["rules"] = list(p.module.rules.get(finding["kind"], ()))
     return {"module": p.module.key, "label": p.label, "walk": p.walk,
-            "version": p.module.version, **result.to_dict()}
+            "version": p.module.version, **printed}
 
 
 def _report(args: argparse.Namespace, about: dict[str, Any],

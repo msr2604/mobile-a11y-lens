@@ -159,9 +159,9 @@ def audit(screen: Observation, points_per_pixel: float | None = None,
     for before, after in (jumps(stops, screen.elements, platform)
                           if platform.reads_in_list_order else ()):
         findings.append(Finding("order_jump", HINDERS, after.index,
-                                f"after \"{before.text}\" the screen reader goes back up "
-                                f"the screen to \"{after.text}\": the screen is heard out "
-                                "of order"))
+                                f"after \"{before.text}\" the simulated screen reader goes "
+                                f"back up the screen to \"{after.text}\": the screen is "
+                                "heard out of order"))
     return ScreenAudit(every, findings, frozenset(s.index for s in every if s.index in inside))
 
 

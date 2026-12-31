@@ -197,6 +197,7 @@ def test_picking_another_control_is_misled_and_picking_none_is_not_checked() -> 
     lost = walk(listener([], []), "Saved", "", [
         StepView(HOME, "tap", target=0, name="Home", leads_to="Saved list")])
     assert (lost.verdict, lost.steps[0].outcome) == ("blocked", "lost")
+    assert "the simulated screen reader" in lost.steps[0].why
 
 
 

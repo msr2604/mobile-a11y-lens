@@ -27,7 +27,7 @@ from a11y_lens.cli import (
     shot_picks,
 )
 from a11y_lens.module import CHECK, HINT, MINOR, MODEL_FAILED, UNKNOWN, Finding, Result
-from a11y_lens.modules import ALL
+from a11y_lens.modules import ALL, Pick
 from test_reading import make_run, screen
 
 
@@ -72,6 +72,8 @@ def test_list_names_every_check_who_it_helps_and_whether_it_needs_a_model(
     assert {c["key"]: c["uses_model"] for c in listed}["keys"] is False
     # layout reports what code finds with no model: "partly", as colours and reader are
     assert {c["key"]: c["without_model"] for c in listed}["layout"] is True
+    for m, described in zip(ALL, listed, strict=True):     # one rule list per kind of finding
+        assert described["rules_by_kind"] == {k: list(ids) for k, ids in m.rules.items()}
     assert main(["list"]) == OK
     row = next(line for line in capsys.readouterr().out.splitlines()
                if line.startswith("layout"))
@@ -470,6 +472,17 @@ def test_a_screenshot_and_a_plain_android_dump_are_enough(
     assert reader["verdict"] == "fails"                      # the button with no name
     assert any(f["kind"].startswith("unlabeled") for f in reader["findings"])
     assert code == FAILED
+
+
+def test_each_printed_finding_names_its_wcag_rules_and_the_saved_shape_stays() -> None:
+    """The rules are added where results are printed. `Finding` itself does not change:
+    other tools save it."""
+    reader = next(m for m in ALL if m.key == "reader")
+    result = Result("fails", "", (Finding("unlabeled_image", "serious", "home", "no name"),
+                                  Finding("not_heard", HINT, "home", "never said")))
+    printed = cli.filed(Pick(reader, reader.walk), result)["findings"]
+    assert [f["rules"] for f in printed] == [["1.1.1", "4.1.2"], []]
+    assert "rules" not in result.to_dict()["findings"][0]
 
 
 def test_a_screen_file_that_is_neither_kind_is_said_plainly(

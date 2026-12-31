@@ -66,6 +66,8 @@ def test_a_shot_with_its_dump_and_a_real_listen(tmp_path: Path,
     assert code == FAILED
     kinds = [f["kind"] for f in reader["findings"]]
     assert "unlabeled_heard" in kinds                      # TalkBack itself said only that
+    rules = {f["kind"]: f["rules"] for f in reader["findings"]}
+    assert rules["unlabeled_heard"] == ["4.1.2"]
     assert reader["facts"]["heard"] == ["Saved places, Button", "Unlabeled, Button"]
     assert "TalkBack 17.0.0 itself stops on 2 items" in reader["summary"]
 

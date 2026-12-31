@@ -21,6 +21,13 @@ Test with the people the app is for. How close the reader is to TalkBack: see th
   keyboard covers. A walk from before December 2026 does not say what is kept from readers.
 - The words on an iOS button, unless the app lists them as a text of their own.
 - Movement in one screenshot: `motion` needs a motion walk.
+- Movement in the picture itself: `motion` compares the list of elements, not pixels. A
+  video, GIF or animation that leaves the list unchanged is not seen (WCAG 2.2.2).
+
+## 🎯 How often it is wrong
+
+Not measured, for any check. Look at each finding before you file a bug or fail a build
+on it.
 
 ## 🔧 Choices worth knowing
 

@@ -292,7 +292,8 @@ READER = Module(
     rules={"unlabeled": ("4.1.2",), "unlabeled_image": ("1.1.1", "4.1.2"),
            "lost": ("4.1.2",), "no_role": ("4.1.2",), "misled": ("2.4.6",),
            "vague_label": ("2.4.6",), "same_label": ("2.4.6",), "small_target": ("2.5.8",),
-           "order_jump": ("1.3.2",)}, version=VERSION)
+           "order_jump": ("1.3.2",),
+           "unlabeled_heard": ("4.1.2",)}, version=VERSION)   # the real reader said no name
 
 BY_EAR = Module(
     key="by-ear", label="Walked by ear",

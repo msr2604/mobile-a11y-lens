@@ -42,6 +42,7 @@ The model never sees the screen. A control with no name fails (WCAG 4.1.2).
 |---|---|---|
 | 20 Wikipedia for Android screens, TalkBack 17 | 250 | 249, no extra stops |
 
+This compares where the reader stops, not the wording. VoiceOver was not compared.
 It was tuned on these screens, so this does not say how it does on an unseen app. Not
 measured: Flutter and Compose-heavy screens. Not modelled: web content, headings, other
 windows, TalkBack hints. Recordings: [`tests/data/talkback`](https://github.com/msr2604/mobile-a11y-lens/tree/main/tests/data/talkback),

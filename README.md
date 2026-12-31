@@ -9,6 +9,14 @@
 > This is evidence of problems found by automated checks. It is not a statement that an
 > app conforms to WCAG or any law. No problem found does not mean a rule is met.
 
+![A drawing of the test screen: the icon button with no name is outlined in red, and beside it the finding says serious, unlabeled_image, WCAG 1.1.1 and 4.1.2](https://raw.githubusercontent.com/msr2604/mobile-a11y-lens/main/docs/images/first-result.svg)
+
+*A drawing of the test screen used below, with the problem the tool finds on it.*
+
+**Why it matters:** a button with no name is silent, or just "button", to someone who cannot
+see the screen. Problems like this are easy to miss by looking, and quick to find from a
+screenshot and a list of what is on the screen.
+
 ## 🚀 Start
 
 ```bash
@@ -19,7 +27,7 @@ adb pull /sdcard/home.xml
 mobile-a11y-lens shot home.png --screen home.xml --no-model
 ```
 
-A real run, on the test screen (one named button, one button with no name):
+A real run on the test screen (it ends with the note above, left out here):
 
 ```text
 a11y-lens: home.png (android)
@@ -34,12 +42,10 @@ reader:
   serious  unlabeled_image: home: a button with no name: a screen reader may say only "unlabeled, button", or skip it silently
 
 1 fails, 1 no problem found, 2 not checked
-
-This is evidence of problems found by automated checks. It is not a statement that an app conforms to WCAG or any law. No problem found does not mean a rule is met.
 ```
 
 Exit code 1: something failed. Drop `--no-model` and Claude also looks at the picture and
-the words. `reader` predicts what a screen reader would say; it is not a TalkBack run.
+the words. `reader` is a simulated screen reader: it predicts, it is not a TalkBack run.
 
 ![How it works: a screenshot or a walked journey goes to the checks; each gives back a verdict, a summary and findings](https://raw.githubusercontent.com/msr2604/mobile-a11y-lens/main/docs/images/how-it-works.svg)
 
@@ -48,7 +54,7 @@ the words. `reader` predicts what a screen reader would say; it is not a TalkBac
 | | What |
 |---|---|
 | **You give** | a PNG, plus `--screen`: the XML from `adb shell uiautomator dump`, or a screen JSON. Or a run folder: `walk RUN --journey ID` |
-| **You get** | a table, or `--json` (starts `{"a11y_lens": "0.4.2", ...`): per check a verdict, summary and findings |
+| **You get** | a table, or `--json` (starts `{"a11y_lens": "0.4.2", ...`): per check a verdict, a summary, and findings with their WCAG rules |
 | **Exit code** | 0 nothing failed · 1 something failed · 2 bad input · 3 the model could not answer, or nothing was judged |
 | **Needs** | Python 3.12+; Pillow for contrast; for model checks, `claude` signed in, or `--backend api` with `ANTHROPIC_API_KEY` |
 

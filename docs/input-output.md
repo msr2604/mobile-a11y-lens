@@ -35,7 +35,7 @@ flowchart LR
 | Field | Values |
 |---|---|
 | `verdict` | `no problem found`, `check` (worth a look), `fails`, `not checked` (reason in `summary`) |
-| `findings` | each with `kind`, `severity`, `where`, `detail`, `by_model` |
+| `findings` | each with `kind`, `severity`, `where`, `detail`, `by_model`, `rules` (WCAG 2.2, such as `["4.1.2"]`; empty when no single rule fits) |
 | `severity` | `blocks` and `serious` fail; `minor` asks for a look; `hint` counts for nothing |
 | `facts` | numbers worth keeping, such as the stops read out |
 | `cost_usd` | model calls at API list prices |
