@@ -209,8 +209,8 @@ def _step(llm: LLM | None, number: int, step: StepView, doing: str, platform: Pl
                                       "what was pressed is not known"), 0.0
     wanted = stop_for(step.target, step.screen.elements, report.stops)
     if wanted is None:
-        return result(LOST, "", "", "the control that was used is not something the screen "
-                                    "reader stops on"), 0.0
+        return result(LOST, "", "", "the control that was used is not something the "
+                                    "simulated screen reader stops on"), 0.0
     if wanted.index in report.embedded:
         return result(UNSURE, wanted.text, "", "the control is inside a web page, which "
                       "the simulated screen reader does not model"), 0.0

@@ -6,6 +6,9 @@ nothing else: a walk that watched no screen is "not checked". Every step that wa
 counts, also a second look at a kind of screen seen before: a message that came and went
 is of that moment. The same finding is filed once a journey.
 
+It compares the list of elements, never the picture: a video, GIF or animation playing
+inside one element is not seen, and the summary says what was compared.
+
 A single screenshot says nothing about movement, so this module judges walks only.
 """
 
@@ -55,7 +58,7 @@ def _judge(tools: Tools, walked: Walked) -> Result:
     if watched:
         return Result(verdict_of(findings),
                       (f"{plural(len(findings), 'finding')}; " if findings
-                       else "nothing moved by itself; ")
+                       else "nothing in the list of elements changed by itself; ")
                       + f"{plural(watched, 'screen')} watched for movement",
                       tuple(findings), {"watched": watched})
     return not_checked("no screen of this walk was watched for movement: this module judges "

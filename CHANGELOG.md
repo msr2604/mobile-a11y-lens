@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **motion**: a clean result now says "nothing in the list of elements changed by itself".
+  It used to say "nothing moved by itself", but the check compares elements, not pixels: a
+  video or GIF is not seen. The limits say so too.
+- **WCAG rules**: with `--json`, each finding of `shot` and `walk` has its `rules`, and
+  `list` has `rules_by_kind`. `Finding` is unchanged, so saved results still read the same.
+- **reader**: a control the real TalkBack read with no name (`--heard`) is filed under 4.1.2.
+- **reader**: two messages that said "the screen reader" now say "the simulated screen reader".
+- **docs**: the comparison with TalkBack covers stops, not wording, and VoiceOver was not
+  compared; how often each check is wrong is not measured.
+
 ## 0.4.2 (2026-12-29)
 
 - **colours**: text on a real iPhone's screenshots is measured. Their wide colours (Display

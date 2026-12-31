@@ -12,7 +12,8 @@ from a11y_lens.keys import Step as KeyStep
 from a11y_lens.keys import check as check_keys
 from a11y_lens.layout import fit
 from a11y_lens.layout import review as review_layout
-from a11y_lens.motion import watch
+from a11y_lens.module import PASSES, Step, Tools, Walked
+from a11y_lens.motion import MOTION, watch
 from a11y_lens.screenreader import ByEar, audit
 from a11y_lens.words import review, texts_of
 
@@ -38,6 +39,7 @@ def test_going_back_up_the_screen_is_an_order_jump() -> None:
     jumps = [f for f in report.findings if f.kind == "order_jump"]
     assert len(jumps) == 1
     assert "goes back up the screen to \"Back to the list, button\"" in jumps[0].detail
+    assert "the simulated screen reader" in jumps[0].detail       # nothing was really heard
 
 
 
@@ -378,6 +380,16 @@ def test_a_row_is_reached_through_its_list() -> None:
     assert check_keys([KeyStep(contents, "tap", 1, "Contents")]).verdict == "can be done"
     assert check_keys([KeyStep(contents, "tap", 2, "Contents")]).verdict == "blocked"
 
+
+
+def test_a_still_list_of_elements_is_not_called_a_still_screen() -> None:
+    """The watch compares elements, not pixels: a video playing in one element changes
+    nothing it can see, so the summary must not say that nothing moved."""
+    step = Step("Home", screen=screen(el(0, "Trailer")), probed={"motion": {"findings": []}})
+    result = MOTION.judge(Tools(), Walked("j", "Watch", steps=(step,), ended="completed"))
+    assert result.verdict == PASSES
+    assert "list of elements" in result.summary
+    assert "nothing moved" not in result.summary
 
 
 def test_two_separate_changes_are_not_one_long_motion() -> None:

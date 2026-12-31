@@ -23,6 +23,7 @@ for finding in motion.findings:
 | What | Why |
 |---|---|
 | no single screenshots | one picture says nothing about movement |
+| it compares the list of elements, not the picture | a video, GIF or animation that plays inside one element is **not seen**. "Nothing in the list of elements changed" does not mean nothing moved: look for yourself |
 | needs a motion walk | mobile-journeys watches during the walk; this tool reads it |
 
 ## 📦 Inside
