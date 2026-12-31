@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" width="640" height="250" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" role="img" aria-labelledby="t d">
+  <title id="t">One finding, on the screen it is about</title>
+  <desc id="d">A drawing of the top of the test screen. It has a wide button named Saved places, and under it a small icon button with no name, outlined in red. A line leads from the icon button to the finding: serious, unlabeled_image, a button with no name, WCAG 1.1.1 and 4.1.2.</desc>
+  <rect width="640" height="250" fill="#ffffff"/>
+
+  <!-- the screen: positions follow the test screen, 1080 wide -->
+  <path d="M20 250V34a18 18 0 0 1 18-18h200a18 18 0 0 1 18 18V250" fill="#f6f7f9" stroke="#4a5361" stroke-width="2"/>
+  <rect x="32" y="56" width="212" height="44" rx="6" fill="#dfe8fa" stroke="#4f7bd1"/>
+  <text x="138" y="84" text-anchor="middle" fill="#14181f">Saved places</text>
+  <rect x="38" y="122" width="44" height="44" rx="6" fill="#dfe8fa" stroke="#4f7bd1"/>
+  <path d="M60 133v22M49 144h22" stroke="#14181f" stroke-width="3"/>
+  <rect x="32" y="116" width="56" height="56" rx="8" fill="none" stroke="#b3261e" stroke-width="3"/>
+
+  <path d="M90 144H292" stroke="#b3261e" stroke-width="2"/>
+  <rect x="292" y="84" width="330" height="120" rx="8" fill="#fdf0ef" stroke="#b3261e" stroke-width="2"/>
+  <text x="310" y="114" fill="#8c1d18" font-weight="600">serious · unlabeled_image</text>
+  <text x="310" y="144" fill="#14181f">A button with no name</text>
+  <text x="310" y="176" fill="#14181f">WCAG 1.1.1 and 4.1.2</text>
+</svg>
